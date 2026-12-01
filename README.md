@@ -8,20 +8,37 @@ apps/api        Node + Express API, PostgreSQL with row-level security
 apps/web        React + Vite + Tailwind web app (owner dashboard and tills), Spatial theme
 ```
 
-## Run it locally
+## Run it on your computer (VS Code + localhost)
 
-You need Node 22+ and PostgreSQL 16 (`docker compose up -d` starts one).
+You need three things installed once:
+
+1. **Node.js 22 or newer** (nodejs.org, "LTS"). Check with `node -v`.
+2. **PostgreSQL 16**, either
+   - **Docker Desktop**, then in this folder run `docker compose up -d` (user `postgres`, password `postgres`), or
+   - the **PostgreSQL 16 installer** for Windows/Mac. Remember the password you give the `postgres` user.
+3. **VS Code** (optional extensions are suggested when you open the folder).
+
+Then, in a VS Code terminal in this folder:
 
 ```bash
-npm install
-cp apps/api/.env.example apps/api/.env     # then edit the values
-export $(grep -v '^#' apps/api/.env | xargs)
-npm run migrate                            # creates the database, the tilli_app role and the tables
-npm run dev:api                            # http://localhost:4000/api/v1
-npm run dev:web                            # http://localhost:5173
+# 1. Settings for the API (Windows: copy apps\api\.env.example apps\api\.env)
+cp apps/api/.env.example apps/api/.env
+#    If you used the PostgreSQL installer, edit apps/api/.env and put your postgres
+#    password in DATABASE_ADMIN_URL (postgres://postgres:YOUR_PASSWORD@localhost:5432/postgres).
+
+# 2. Install packages and create the database
+npm run setup
+
+# 3. Start it: two terminals, or in VS Code press Ctrl+Shift+B ("Tilli: run both")
+npm run dev:api     # API on http://localhost:4000
+npm run dev:web     # website on http://localhost:5173
 ```
 
-In development, SMS codes are printed in the API console.
+Open **http://localhost:5173**. You'll see the landing page; click **Start free** to create a business.
+The 6-digit SMS code is printed in the **API terminal** (no real SMS is sent in development).
+
+To try the till: finish setup, then in **Admin → Tills** click **Use this device as a till**, and sign
+in with a staff PIN you created.
 
 ## Tests
 

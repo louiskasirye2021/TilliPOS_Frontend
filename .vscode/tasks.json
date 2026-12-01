@@ -1,0 +1,8 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Tilli: API", "type": "npm", "script": "dev:api", "isBackground": true, "problemMatcher": [] },
+    { "label": "Tilli: Web", "type": "npm", "script": "dev:web", "isBackground": true, "problemMatcher": [] },
+    { "label": "Tilli: run both", "dependsOn": ["Tilli: API", "Tilli: Web"], "group": { "kind": "build", "isDefault": true }, "problemMatcher": [] }
+  ]
+}
