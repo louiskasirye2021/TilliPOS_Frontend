@@ -1,0 +1,31 @@
+/* Landing page: layout helpers only; surfaces come from spatial.css. */
+.lp { min-height: 100dvh; color: #16141f; background:
+  radial-gradient(900px 600px at 8% -4%, rgba(255,168,108,.34), transparent 62%),
+  radial-gradient(800px 700px at 96% 10%, rgba(255,255,255,.7), transparent 60%),
+  radial-gradient(900px 700px at 80% 60%, rgba(255,106,0,.07), transparent 62%), #f6f3ef; }
+.lp a { text-decoration: none; }
+.lp .wrap { max-width: 1180px; margin: 0 auto; }
+.lp .pad { padding-left: 40px; padding-right: 40px; }
+.lp .h1 { margin: 22px 0 0; font-size: 64px; line-height: 1.02; font-weight: 800; letter-spacing: -2px; }
+.lp .h2 { margin: 0; font-size: 40px; font-weight: 800; letter-spacing: -1.2px; }
+.lp .lift { transition: transform .22s cubic-bezier(.22,1,.36,1); }
+.lp .lift:hover { transform: translateY(-2px); }
+.lp .bg-night { background: linear-gradient(100deg, rgba(18,16,24,.94) 35%, rgba(18,16,24,.62)), url(/img/busy-night.jpg) center/cover; }
+.lp details summary { list-style: none; }
+.lp details summary::-webkit-details-marker { display: none; }
+.lp details summary::after { content: "+"; float: right; font-weight: 600; color: #8a8799; }
+.lp details[open] summary::after { content: "−"; }
+.lp .stack { display: flex; }
+@media (max-width: 980px) {
+  .lp .md-hide { display: none !important; }
+  .lp .stack { flex-direction: column !important; align-items: stretch !important; }
+  .lp .h1 { font-size: 48px; }
+}
+@media (max-width: 600px) {
+  .lp .sm-hide { display: none !important; }
+  .lp .h1 { font-size: 38px; letter-spacing: -1.2px; }
+  .lp .h2 { font-size: 30px; }
+  .lp .pad { padding-left: 18px; padding-right: 18px; }
+  .lp .hero-art { height: 400px !important; }
+  .lp .hero-art > img { height: 360px !important; }
+}

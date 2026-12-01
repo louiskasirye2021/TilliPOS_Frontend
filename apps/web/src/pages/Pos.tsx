@@ -107,11 +107,16 @@ function PaySheet({ order, onClose, userId }: { order: Order; onClose: (paid: bo
   let check: { change: number } | null = null; let problem: string | null = null;
   try { check = settle(due, tenders); } catch (e) { problem = (e as Error).message; }
   const credit = tenders.some((t) => t.method === 'credit');
-  const METHODS: [Tender['method'], string][] = [['cash', 'Cash'], ['mtn', 'MTN MoMo'], ['airtel', 'Airtel Money'], ['card', 'Card'], ['bank', 'Bank'], ['credit', 'Credit']];
+  const ps = useTill().snap?.settings?.payments;
+  const METHODS = ([['cash', 'Cash'], ['mtn', 'MTN MoMo'], ['airtel', 'Airtel Money'], ['card', 'Card'], ['bank', 'Bank'], ['credit', 'Credit']] as [Tender['method'], string][])
+    .filter(([m]) => !ps || ps.methods.includes(m));
+  const needRef = ps?.requireReference !== false;
+  const missingRef = needRef && tenders.some((t) => ['mtn', 'airtel', 'card', 'bank'].includes(t.method) && !t.reference.trim());
 
   const confirm = async () => {
     if (!check) return;
     if (credit && !customer.trim()) { setErr('A credit sale needs the customer\'s name'); return; }
+    if (missingRef) { setErr('Enter the transaction ID for Mobile Money, card and bank payments'); return; }
     await act('order.pay', { orderId: order.id, discountPercent: discount, customerName: customer.trim() || null, tenders: tenders.map((t) => ({ id: t.id, method: t.method, amount: t.amount, reference: t.reference || null })) }, userId);
     onClose(true);
   };

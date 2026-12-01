@@ -28,8 +28,10 @@ function Step({ done, title, text, to, action }: { done: boolean; title: string;
 export function Dashboard() {
   const { me } = useMe();
   const [counts, setCounts] = useState<{ staff: number; tills: number } | null>(null);
+  const [setupDone, setSetupDone] = useState(true);
   useEffect(() => {
     if (!me) return;
+    if (can(me, 'settings.manage')) api<{ setup?: { done: boolean } }>('/settings').then((s) => setSetupDone(!!s.setup?.done)).catch(() => {});
     Promise.all([
       can(me, 'staff.manage') ? api<{ staff: unknown[] }>('/staff') : Promise.resolve({ staff: [] }),
       can(me, 'settings.manage') ? api<{ devices: unknown[] }>('/devices') : Promise.resolve({ devices: [] }),
@@ -41,6 +43,12 @@ export function Dashboard() {
     <PageHero title={`${greeting()}, ${me.user.name.split(' ')[0]}`} sub={`${me.business.name} · ${me.branches[0]?.name ?? ''}`}>
       {can(me, 'sell') && <Link to="/app/pos" className="btn-orange" style={{ color: '#fff' }}><Icon name="plus" size={16} color="#fff" />New Order</Link>}
     </PageHero>
+    {!setupDone && (
+      <div className="glass animate-rise" style={{ borderRadius: 20, padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', border: '1.5px solid rgba(242,100,25,.35)' }}>
+        <div><p style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Finish setting up</p><p style={muted}>Tables, menu, staff, receipt and payments. About 10 minutes.</p></div>
+        <Link to="/setup" className="btn-orange" style={{ color: '#fff' }}>Continue setup</Link>
+      </div>
+    )}
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
       <Card title="Your plan">
         <p style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em' }}>{me.subscription.plan_name}</p>
@@ -60,7 +68,7 @@ export function Dashboard() {
         <Step done title="Create your business" text="Your account, the main branch and a 30-day trial are set up." />
         <Step done={(counts?.staff ?? 0) > 1} title="Add your staff" text="Each person gets a role and a PIN for the till." to="/app/staff" action="Add staff" />
         <Step done={(counts?.tills ?? 0) > 0} title="Turn a phone, tablet or computer into a till" text="Do this on the device itself, from Admin." to="/app/admin" action="Set up a till" />
-        <Step done={false} title="Add your menu, tables and opening stock" text="Coming in the next update." />
+        <Step done={setupDone} title="Set up tables, menu, receipt and payments" text="The setup wizard walks you through it." to="/setup" action="Open setup" />
       </ul>
     </Card>
   </>);

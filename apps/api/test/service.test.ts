@@ -172,3 +172,18 @@ describe('carrying bills over', () => {
     expect(cur).toMatchObject({ sales: 6000, expectedCash: 56000 });
   });
 });
+
+describe('payment settings', () => {
+  it('refuses methods the business switched off, and MoMo without a transaction ID', async () => {
+    const t = await bar('Pay Rules Bar');
+    await request(ctx.app).put('/api/v1/settings/payments').set(t.O).send({ methods: ['cash', 'mtn'], requireReference: true }).expect(200);
+    const orderId = uuidv7();
+    await t.push(t.cashier.token, [op('order.open', { orderId, dayId: t.dayId, receiptNo: 'B1-T1-0001', tableLabel: 'Bar' }), op('order.lines', { orderId, lines: [{ id: uuidv7(), productId: t.chips, quantity: 1 }] })]);
+    const pay = (method: string, reference?: string) => op('order.pay', { orderId, tenders: [{ id: uuidv7(), method, amount: 8000, reference }] });
+    expect((await t.push(t.cashier.token, [pay('card', 'X1')])).body.results[0].code).toBe('method_off');
+    expect((await t.push(t.cashier.token, [pay('mtn')])).body.results[0].code).toBe('reference_required');
+    expect((await t.push(t.cashier.token, [pay('mtn', 'MP99')])).body.results[0].status).toBe('ok');
+    const pull = await request(ctx.app).get('/api/v1/sync/pull').set({ ...auth(t.cashier.token), ...t.D });
+    expect(pull.body.settings.payments.methods).toEqual(['cash', 'mtn']);
+  });
+});

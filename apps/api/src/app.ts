@@ -5,6 +5,7 @@ import { deviceRoutes } from './routes/devices.js';
 import { meRoutes } from './routes/me.js';
 import { menuRoutes } from './routes/menu.js';
 import { serviceRoutes } from './routes/service.js';
+import { setupRoutes } from './routes/setup.js';
 import { sessionRoutes } from './routes/session.js';
 import { signupRoutes } from './routes/signup.js';
 
@@ -30,6 +31,7 @@ export function createApp(db: Db) {
   app.use('/api/v1/devices', deviceRoutes(db));
   app.use('/api/v1', menuRoutes(db));
   app.use('/api/v1', serviceRoutes(db));
+  app.use('/api/v1', setupRoutes(db));
   app.use('/api/v1', meRoutes(db));
   app.use((_req, _res, next) => next(new HttpError(404, 'Not found', 'not_found')));
   app.use(errorHandler);

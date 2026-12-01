@@ -13,6 +13,8 @@ import { Admin, Billing, ComingSoon, Dashboard, MyDay, NotAllowed, StaffPage } f
 import { Pos, WaitingList } from './pages/Pos';
 import { Inventory } from './pages/Inventory';
 import { EndDay } from './pages/EndDay';
+import { Landing } from './pages/Landing';
+import { Setup } from './pages/Setup';
 
 function Loading() {
   return <div className="ambient" style={{ display: 'grid', placeItems: 'center' }}><div className="skeleton" style={{ width: 220, height: 14 }} /></div>;
@@ -42,7 +44,7 @@ function EndDayGate() {
 function Home() {
   const { me, loading } = useMe();
   if (loading) return <Loading />;
-  if (!me) return <Navigate to="/signin" replace />;
+  if (!me) return <Landing />;
   return <Navigate to={me.permissions.includes('reports.view') ? '/app' : '/app/myday'} replace />;
 }
 
@@ -60,6 +62,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/reset" element={<Reset />} />
           <Route path="/choose-business" element={<ChooseBusiness />} />
           <Route path="/till" element={<Till />} />
+          <Route path="/setup" element={<RequireMe><Setup /></RequireMe>} />
           <Route path="/app" element={<RequireMe><AppShell /></RequireMe>}>
             {NAV.flatMap((g) => g.items).map((it) => (
               <Route key={it.key} index={it.path === '/app'} path={it.path === '/app' ? undefined : it.path.replace('/app/', '')}

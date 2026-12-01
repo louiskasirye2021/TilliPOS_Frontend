@@ -159,6 +159,14 @@ const handlers: Record<OpType, (c: OpCtx, data: unknown) => Promise<void>> = {
     }
     const t = await recalc(c, o.id, d.discountPercent);
     if (t.total === 0 && d.tenders.length) throw new HttpError(400, 'There is nothing to pay on this bill', 'empty_bill');
+    const ps = (await c.tx.query(`SELECT value FROM settings WHERE branch_id IS NULL AND key = 'payments'`)).rows[0]?.value as { methods: string[]; requireReference?: boolean } | undefined;
+    if (ps) {
+      const off = d.tenders.find((x) => !ps.methods.includes(x.method));
+      if (off) throw new HttpError(400, `${off.method === 'mtn' ? 'MTN MoMo' : off.method === 'airtel' ? 'Airtel Money' : off.method} isn't switched on for this business`, 'method_off');
+      if (ps.requireReference !== false && d.tenders.some((x) => ['mtn', 'airtel', 'card', 'bank'].includes(x.method) && !x.reference?.trim())) {
+        throw new HttpError(400, 'Enter the transaction ID for Mobile Money, card and bank payments', 'reference_required');
+      }
+    }
     const isCredit = d.tenders.some((x) => x.method === 'credit');
     if (isCredit && !d.customerName) throw new HttpError(400, 'A credit sale needs the customer\'s name', 'customer_required');
     let s: ReturnType<typeof settle>;
@@ -400,6 +408,7 @@ export function serviceRoutes(db: Db) {
     const who = req.who!, dev = req.device!;
     const out = await withBusiness(db, who.businessId, async (tx) => {
       const business = (await tx.query('SELECT name, currency, time_zone, vat_registered, vat_rate FROM businesses')).rows[0];
+      const settings = Object.fromEntries((await tx.query(`SELECT key, value FROM settings WHERE branch_id IS NULL AND key IN ('payments', 'receipt')`)).rows.map((r) => [r.key, r.value]));
       const branch = (await tx.query('SELECT id, name, table_scheme, day_cutoff_hour, receipt_prefix FROM branches WHERE id = $1', [dev.branchId])).rows[0];
       const device = (await tx.query('SELECT number FROM devices WHERE id = $1', [dev.deviceId])).rows[0];
       const lastReceipt = (await tx.query(`SELECT receipt_no FROM orders WHERE device_id = $1 ORDER BY opened_at DESC, receipt_no DESC LIMIT 1`, [dev.deviceId])).rows[0]?.receipt_no ?? null;
@@ -419,7 +428,7 @@ export function serviceRoutes(db: Db) {
         `SELECT u.id, u.name, r.name AS role, r.permissions, r.max_discount_percent FROM users u JOIN roles r ON r.id = u.role_id
          JOIN user_branches ub ON ub.user_id = u.id AND ub.branch_id = $1 WHERE u.active`, [dev.branchId])).rows;
       return {
-        business: { ...business, vat_rate: Number(business.vat_rate) }, branch, device: { id: dev.deviceId, number: device.number, lastReceipt }, day, tables, categories, products, staff,
+        business: { ...business, vat_rate: Number(business.vat_rate) }, settings, branch, device: { id: dev.deviceId, number: device.number, lastReceipt }, day, tables, categories, products, staff,
         orders: orders.map((o) => ({ ...o, lines: lines.filter((l) => l.order_id === o.id) })),
       };
     });

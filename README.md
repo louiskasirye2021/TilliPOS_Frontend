@@ -68,7 +68,18 @@ filtered by role.
   (same `expectedCash` rule everywhere), counted cash, short/over, MoMo totals and who collected what.
   It waits until every till has sent its sales (a manager can override). Bills still open move to the next day.
 
-## Next (round 3)
+## Round 3 (done)
+
+- **Landing page** at `/` for visitors: hero, photos, features, offline story, pricing (monthly/yearly), questions.
+- **Setup wizard** at `/setup`, opened straight after a new owner confirms their phone (and from the
+  dashboard until finished): business details and TIN, table naming (numbers, number + colour, area +
+  number, names, rooms, no tables) with tables created for you, a ready-made bar or restaurant menu,
+  staff and PINs, receipt text and paper width with a live preview, and which payment methods the till
+  offers. Progress is saved, so the owner can finish later.
+- The till only offers the payment methods the business switched on, and asks for the transaction ID
+  for Mobile Money, card and bank (the server checks the same rules).
+
+## Next (round 4)
 
 Staff switching on a till while offline · kitchen and bar tickets · receipts and printing · refunds and
 reopening a sale · Sales, Credit Sales and Reports pages · EFRIS · subscription payments.

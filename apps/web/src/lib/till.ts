@@ -16,6 +16,7 @@ export interface Order { id: string; receipt_no: string; table_id: string | null
 export interface StaffMember { id: string; name: string; role: string; permissions: string[]; max_discount_percent: number }
 export interface Snapshot {
   business: { name: string; currency: string; vat_registered: boolean; vat_rate: number };
+  settings?: { payments?: { methods: string[]; requireReference?: boolean }; receipt?: { header: string; footer: string; showWaiter: boolean; paperWidth: string } };
   branch: { id: string; name: string; receipt_prefix: string; day_cutoff_hour: number };
   device: { id: string; number: number; lastReceipt: string | null };
   day: { id: string; day: string; starting_float: number; opened_at: string } | null;

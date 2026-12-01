@@ -57,14 +57,14 @@ function PasswordField({ id, value, onChange, auto }: { id: string; value: strin
   );
 }
 
-function useAfterSession() {
+function useAfterSession(to = '/app') {
   const nav = useNavigate();
   const { reload } = useMe();
   return async (s: Session) => {
     store.saveSession(s);
     if (!s.business && s.businesses.length > 1) return nav('/choose-business', { state: { businesses: s.businesses } });
     await reload();
-    nav('/app');
+    nav(to);
   };
 }
 
@@ -224,7 +224,7 @@ export function Verify() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [left, restart] = useCountdown(60);
-  const after = useAfterSession();
+  const after = useAfterSession('/setup');
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
