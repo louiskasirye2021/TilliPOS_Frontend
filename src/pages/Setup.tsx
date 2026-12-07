@@ -78,7 +78,7 @@ export function Setup() {
     if (s.branch.table_scheme === 'number_colour') setGroups([{ label: 'Brown', from: 1, to: 12 }, { label: 'Yellow', from: 1, to: 12 }]);
     if (s.branch.table_scheme === 'area_number') setGroups([{ label: 'Inside', from: 1, to: 8 }, { label: 'Terrace', from: 1, to: 8 }]);
     if (s.settings.receipt) setReceipt(s.settings.receipt);
-    else setReceipt((r) => ({ ...r, header: s.business.name }));
+    else setReceipt((r) => ({ ...r, header: [s.branch.address, s.branch.phone ? `Tel ${s.branch.phone}` : ''].filter(Boolean).join('\n') }));
     if (s.settings.payments) setPay({ ...s.settings.payments, mtnNumber: s.settings.payments.mtnNumber ?? '', airtelNumber: s.settings.payments.airtelNumber ?? '' });
     if (s.settings.setup && !s.settings.setup.done) setStep(s.settings.setup.step);
     return s;

@@ -15,9 +15,9 @@ export interface Line { id: string; order_id: string; product_id: string; name: 
 export interface Order { id: string; receipt_no: string; table_id: string | null; table_label: string | null; waiter_id: string; waiter: string; customer_name: string | null; discount_percent: number; total: number; opened_at: string; lines: Line[]; pending?: boolean }
 export interface StaffMember { id: string; name: string; role: string; permissions: string[]; max_discount_percent: number; pin_offline?: string | null }
 export interface Snapshot {
-  business: { name: string; currency: string; vat_registered: boolean; vat_rate: number };
+  business: { name: string; currency: string; vat_registered: boolean; vat_rate: number; tin?: string | null };
   settings?: { payments?: { methods: string[]; requireReference?: boolean }; receipt?: { header: string; footer: string; showWaiter: boolean; paperWidth: string } };
-  branch: { id: string; name: string; receipt_prefix: string; day_cutoff_hour: number };
+  branch: { id: string; name: string; receipt_prefix: string; day_cutoff_hour: number; address?: string | null; phone?: string | null };
   device: { id: string; number: number; lastReceipt: string | null };
   day: { id: string; day: string; starting_float: number; opened_at: string } | null;
   tables: Table[]; categories: Category[]; products: Product[]; staff: StaffMember[]; orders: Order[];
@@ -29,6 +29,8 @@ interface State { snap: Snapshot | null; pending: number; online: boolean; synci
 let state: State = { snap: null, pending: 0, online: navigator.onLine, syncing: false, lastSync: null, rejected: [], notes: [], error: null };
 const listeners = new Set<() => void>();
 const set = (p: Partial<State>) => { state = { ...state, ...p }; listeners.forEach((l) => l()); };
+/** The till's current copy (menu, open bills…), outside React. */
+export const currentSnapshot = () => state.snap;
 export const useTill = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => state);
 
 // ------------------------------------------------------------------ local apply

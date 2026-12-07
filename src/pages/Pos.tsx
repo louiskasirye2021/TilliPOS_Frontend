@@ -3,9 +3,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { formatMoney, settle, uuidv7, type Tender } from '../shared';
 import { api, store } from '../lib/api';
 import { can, useMe } from '../lib/me';
-import { act, nextReceiptNo, previewTotal, sync, useTill, useTillSync, type Order, type Product, type Table } from '../lib/till';
+import { act, currentSnapshot as tillSnap, nextReceiptNo, previewTotal, sync, useTill, useTillSync, type Order, type Product, type Table } from '../lib/till';
 import { Card, PageHero } from '../components/AppShell';
 import { Icon } from '../components/Icon';
+import { PrintPortal, ReceiptPaper, receiptFrom, recentReceipts, saveReceipt, type ReceiptData } from '../components/Receipt';
 
 const ugx = (n: number) => formatMoney(n).replace('UGX ', '');
 const fmtDay = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -93,7 +94,7 @@ function TablePicker({ tables, orders, onPick, onClose }: { tables: Table[]; ord
 
 type Draft = { productId: string; quantity: number };
 
-function PaySheet({ order, onClose, userId }: { order: Order; onClose: (paid: boolean) => void; userId: string }) {
+function PaySheet({ order, onClose, userId }: { order: Order; onClose: (receipt: ReceiptData | null) => void; userId: string }) {
   const { me } = useMe();
   const [discount, setDiscount] = useState(0);
   const [rows, setRows] = useState<{ id: string; method: Tender['method']; amount: string; reference: string }[]>([{ id: uuidv7(), method: 'cash', amount: '', reference: '' }]);
@@ -104,7 +105,7 @@ function PaySheet({ order, onClose, userId }: { order: Order; onClose: (paid: bo
   const mine = useTill().snap?.staff.find((x) => x.id === userId);
   const maxPct = can(me, 'discount.any') ? 100 : can(me, 'discount.small') ? (mine?.max_discount_percent ?? 0) : 0;
   const tenders = rows.filter((r) => Number(r.amount.replace(/\D/g, '')) > 0).map((r) => ({ ...r, amount: Number(r.amount.replace(/\D/g, '')) }));
-  let check: { change: number } | null = null; let problem: string | null = null;
+  let check: { applied: number[]; change: number } | null = null; let problem: string | null = null;
   try { check = settle(due, tenders); } catch (e) { problem = (e as Error).message; }
   const credit = tenders.some((t) => t.method === 'credit');
   const ps = useTill().snap?.settings?.payments;
@@ -117,18 +118,23 @@ function PaySheet({ order, onClose, userId }: { order: Order; onClose: (paid: bo
     if (!check) return;
     if (credit && !customer.trim()) { setErr('A credit sale needs the customer\'s name'); return; }
     if (missingRef) { setErr('Enter the transaction ID for Mobile Money, card and bank payments'); return; }
+    // The receipt is made from the till's own copy before the bill leaves the open list, so it prints offline too.
+    const snap = tillSnap();
+    const payments = tenders.map((t, i) => ({ method: t.method, tendered: t.amount, amount: check!.applied[i]!, reference: t.reference || null }));
+    const receipt = snap ? receiptFrom(snap, order, { kind: 'receipt', discountPercent: discount, payments, change: check.change, cashier: snap.staff.find((x) => x.id === userId)?.name ?? null }) : null;
     await act('order.pay', { orderId: order.id, discountPercent: discount, customerName: customer.trim() || null, tenders: tenders.map((t) => ({ id: t.id, method: t.method, amount: t.amount, reference: t.reference || null })) }, userId);
-    onClose(true);
+    if (receipt) await saveReceipt(receipt);
+    onClose(receipt);
   };
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Pay" style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 16 }}>
-      <div onClick={() => onClose(false)} style={{ position: 'absolute', inset: 0, background: 'rgba(22,20,31,.35)' }} />
+      <div onClick={() => onClose(null)} style={{ position: 'absolute', inset: 0, background: 'rgba(22,20,31,.35)' }} />
       <div className="glass-strong animate-rise" style={{ position: 'relative', width: '100%', maxWidth: 520, maxHeight: '90dvh', overflow: 'auto', borderRadius: 24, padding: 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <div><p style={{ margin: 0, fontSize: 13, color: '#6b6878' }}>{order.table_label ?? 'No table'} · {order.receipt_no}</p>
             <p className="num" style={{ margin: '2px 0 0', fontSize: 34, fontWeight: 800, letterSpacing: '-0.03em' }}>{formatMoney(due)}</p></div>
-          <button onClick={() => onClose(false)} aria-label="Close" style={{ border: 'none', background: 'none' }}><Icon name="x" size={20} /></button>
+          <button onClick={() => onClose(null)} aria-label="Close" style={{ border: 'none', background: 'none' }}><Icon name="x" size={20} /></button>
         </div>
         {maxPct > 0 && (
           <div style={{ display: 'flex', gap: 6, marginTop: 14, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -181,6 +187,9 @@ export function Pos() {
   const [picking, setPicking] = useState(false);
   const [paying, setPaying] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  const [showReceipt, setShowReceipt] = useState<ReceiptData | null>(null);
+  const [printing, setPrinting] = useState<ReceiptData | null>(null);
+  const [history, setHistory] = useState<ReceiptData[] | null>(null);
   const snap = t.snap;
 
   // ?order=… opens an existing bill (from the Waiting List).
@@ -229,6 +238,7 @@ export function Pos() {
   return (<>
     <PageHero title="Point of Sale" sub={`${snap.branch.name} · business day ${fmtDay(snap.day.day)}`}>
       <SyncPill />
+      <button className="btn-ghost-dark" onClick={async () => setHistory(await recentReceipts())}>Receipts</button>
       <Link to="/app/waiting" className="btn-ghost-dark" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Open tables · {snap.orders.length}</Link>
     </PageHero>
     {flash && <div className="glass animate-rise" role="status" style={{ borderRadius: 14, padding: '10px 14px', fontSize: 14, fontWeight: 600, color: '#15803d' }}>{flash}</div>}
@@ -304,6 +314,9 @@ export function Pos() {
         {!draft.length && !live.length && <p style={{ margin: '8px 0', fontSize: 14, color: '#8a8799' }}>Tap items to start an order.</p>}
         {draft.length > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 15, fontWeight: 700, paddingTop: 8, borderTop: '1px solid rgba(22,20,31,.08)' }}><span>This round</span><span className="num">{formatMoney(roundTotal)}</span></div>}
         {(live.length > 0 || draft.length > 0) && <div style={{ fontSize: 13, color: '#55526a' }}>{draft.length && live.length ? 'Table total after this round' : 'Bill total'}: <strong className="num" style={{ color: '#16141f' }}>{formatMoney(tableTotal)}</strong></div>}
+        {order && live.length > 0 && !draft.length && (
+          <button onClick={() => setPrinting(receiptFrom(snap, order, { kind: 'bill' }))} style={{ alignSelf: 'flex-start', border: 'none', background: 'none', padding: 0, fontSize: 13, fontWeight: 600, color: '#c2410c' }}>Print bill for the table</button>
+        )}
         <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
           <button onClick={async () => { const id = await save(); if (id) { setFlash(`Saved to ${target!.label}`); setTarget(null); } }} disabled={!draft.length}
             style={{ flex: 1, height: 50, borderRadius: 14, border: '1px solid rgba(22,20,31,.14)', background: '#fff', fontSize: 15, fontWeight: 700 }}>Save to table</button>
@@ -318,7 +331,42 @@ export function Pos() {
       const existing = tb && snap.orders.find((o) => o.table_id === tb.id);
       setTarget(existing ? { orderId: existing.id, tableId: tb!.id, label } : { tableId: tb?.id ?? null, label });
     }} />}
-    {paying && (() => { const o = snap.orders.find((x) => x.id === paying); return o ? <PaySheet order={o} userId={me.user.id} onClose={(paid) => { setPaying(null); if (paid) { setTarget(null); setFlash('Paid'); nav('/app/pos', { replace: true }); } }} /> : null; })()}
+    {showReceipt && (
+      <div role="dialog" aria-modal="true" aria-label="Receipt" style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 16 }}>
+        <div onClick={() => setShowReceipt(null)} style={{ position: 'absolute', inset: 0, background: 'rgba(22,20,31,.35)' }} />
+        <div className="glass-strong animate-rise" style={{ position: 'relative', maxHeight: '92dvh', overflow: 'auto', borderRadius: 24, padding: 20, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
+          <div style={{ fontSize: 18, fontWeight: 700, color: '#15803d' }}>Paid{showReceipt.change > 0 ? ` · change ${formatMoney(showReceipt.change)}` : ''}</div>
+          <div style={{ boxShadow: '0 10px 30px -12px rgba(22,20,31,.3)', borderRadius: 4 }}><ReceiptPaper r={showReceipt} /></div>
+          <div style={{ display: 'flex', gap: 8, width: '100%' }}>
+            <button onClick={() => setShowReceipt(null)} style={{ flex: 1, height: 50, borderRadius: 14, border: '1px solid rgba(22,20,31,.14)', background: '#fff', fontSize: 15, fontWeight: 700 }}>Done</button>
+            <button className="btn-ink" style={{ flex: 1 }} onClick={() => setPrinting(showReceipt)}>Print receipt</button>
+          </div>
+        </div>
+      </div>
+    )}
+    {history && (
+      <div role="dialog" aria-modal="true" aria-label="Recent receipts" style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 16 }}>
+        <div onClick={() => setHistory(null)} style={{ position: 'absolute', inset: 0, background: 'rgba(22,20,31,.35)' }} />
+        <div className="glass-strong animate-rise" style={{ position: 'relative', width: '100%', maxWidth: 520, maxHeight: '85dvh', overflow: 'auto', borderRadius: 24, padding: 22 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Receipts on this till</h3>
+            <button onClick={() => setHistory(null)} aria-label="Close" style={{ border: 'none', background: 'none' }}><Icon name="x" size={20} /></button>
+          </div>
+          {!history.length && <p style={{ fontSize: 14, color: '#6b6878' }}>No receipts yet.</p>}
+          <ul style={{ listStyle: 'none', margin: '12px 0 0', padding: 0 }}>
+            {history.map((r) => (
+              <li key={r.receiptNo} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: '1px solid rgba(22,20,31,.06)' }}>
+                <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 600, fontSize: 14 }}>{r.receiptNo} · {r.table ?? 'No table'}</div>
+                  <div style={{ fontSize: 12, color: '#6b6878' }}>{new Date(r.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · {formatMoney(r.total)}</div></div>
+                <button onClick={() => setPrinting(r)} style={{ height: 36, padding: '0 14px', borderRadius: 10, border: '1px solid rgba(22,20,31,.12)', background: '#fff', fontSize: 13, fontWeight: 600 }}>Reprint</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    )}
+    {printing && <PrintPortal r={printing} onDone={() => setPrinting(null)} />}
+    {paying && (() => { const o = snap.orders.find((x) => x.id === paying); return o ? <PaySheet order={o} userId={me.user.id} onClose={(receipt) => { setPaying(null); if (receipt) { setTarget(null); setShowReceipt(receipt); nav('/app/pos', { replace: true }); } }} /> : null; })()}
   </>);
 }
 
