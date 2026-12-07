@@ -3,16 +3,16 @@
   "private": true,
   "description": "Tilli: point of sale for bars and restaurants, by Kemlok Technologies",
   "workspaces": [
-    "packages/core",
-    "apps/api",
-    "apps/web"
+    "shared",
+    "backend",
+    "frontend"
   ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "dev:api": "npm run dev -w @tilli/api",
-    "dev:web": "npm run dev -w @tilli/web",
+    "dev:backend": "npm run dev -w @tilli/api",
+    "dev:frontend": "npm run dev -w @tilli/web",
     "migrate": "npm run migrate -w @tilli/api",
     "test": "npm run test -w @tilli/core && npm run test -w @tilli/api && npm run build -w @tilli/web",
     "typecheck": "npm run typecheck --workspaces --if-present",

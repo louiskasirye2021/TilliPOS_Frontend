@@ -3,9 +3,11 @@
 Point of sale for bars and restaurants, by Kemlok Technologies.
 
 ```
-packages/core   shared rules: money, expected cash, business day, IDs, permissions (runs in browser and server)
-apps/api        Node + Express API, PostgreSQL with row-level security
-apps/web        React + Vite + Tailwind web app (owner dashboard and tills), Spatial theme
+backend/    Node + Express API, PostgreSQL with row-level security
+            src/routes (endpoints), src/db (pool, migrations runner), db/migrations (SQL), test/
+frontend/   React + Vite + Tailwind web app (landing page, owner dashboard, tills), Spatial theme
+            src/pages, src/components, src/lib (API client, offline till), public/img
+shared/     rules both sides use: money, bill totals, expected cash, business day, IDs, permissions
 ```
 
 ## Run it on your computer (VS Code + localhost)
@@ -21,21 +23,21 @@ You need three things installed once:
 Then, in a VS Code terminal in this folder:
 
 ```bash
-# 1. Settings for the API (Windows: copy apps\api\.env.example apps\api\.env)
-cp apps/api/.env.example apps/api/.env
-#    If you used the PostgreSQL installer, edit apps/api/.env and put your postgres
+# 1. Settings for the API (Windows: copy backend\.env.example backend\.env)
+cp backend/.env.example backend/.env
+#    If you used the PostgreSQL installer, edit backend/.env and put your postgres
 #    password in DATABASE_ADMIN_URL (postgres://postgres:YOUR_PASSWORD@localhost:5432/postgres).
 
 # 2. Install packages and create the database
 npm run setup
 
 # 3. Start it: two terminals, or in VS Code press Ctrl+Shift+B ("Tilli: run both")
-npm run dev:api     # API on http://localhost:4000
-npm run dev:web     # website on http://localhost:5173
+npm run dev:backend     # API on http://localhost:4000
+npm run dev:frontend    # website on http://localhost:5173
 ```
 
 Open **http://localhost:5173**. You'll see the landing page; click **Start free** to create a business.
-The 6-digit SMS code is printed in the **API terminal** (no real SMS is sent in development).
+The 6-digit SMS code is printed in the **backend terminal** (no real SMS is sent in development).
 
 To try the till: finish setup, then in **Admin → Tills** click **Use this device as a till**, and sign
 in with a staff PIN you created.
@@ -58,7 +60,7 @@ sets `app.business_id`; the policies then show and accept only that business's r
 ## Rules
 
 - Money is whole shillings (integers). Never floats.
-- Schema changes are new numbered files in `apps/api/db/migrations`. Never edit an applied one.
+- Schema changes are new numbered files in `backend/db/migrations`. Never edit an applied one.
 - Never commit `.env`, database files or backups (`.gitignore` blocks them).
 
 ## Round 1 (done)
