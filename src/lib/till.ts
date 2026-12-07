@@ -13,7 +13,7 @@ export interface Category { id: string; name: string; station: string; sort: num
 export interface Table { id: string; name: string; area: string | null; colour: string | null; seats: number | null; sort: number }
 export interface Line { id: string; order_id: string; product_id: string; name: string; unit_price: number; quantity: number; note: string | null; voided: boolean; pending?: boolean }
 export interface Order { id: string; receipt_no: string; table_id: string | null; table_label: string | null; waiter_id: string; waiter: string; customer_name: string | null; discount_percent: number; total: number; opened_at: string; lines: Line[]; pending?: boolean }
-export interface StaffMember { id: string; name: string; role: string; permissions: string[]; max_discount_percent: number }
+export interface StaffMember { id: string; name: string; role: string; permissions: string[]; max_discount_percent: number; pin_offline?: string | null }
 export interface Snapshot {
   business: { name: string; currency: string; vat_registered: boolean; vat_rate: number };
   settings?: { payments?: { methods: string[]; requireReference?: boolean }; receipt?: { header: string; footer: string; showWaiter: boolean; paperWidth: string } };
@@ -119,7 +119,7 @@ export function sync(): Promise<void> {
         if (!ops.length) break;
         const batch = ops.slice(0, 50);
         const r = await api<{ results: { id: string; status: string; error?: string; notes?: string[] }[] }>('/sync/push', {
-          body: { ops: batch.map(({ id, type, at, userId, data }) => ({ id, type, at, userId, data })), pending: ops.length - batch.length }, device: true,
+          auth: false, body: { ops: batch.map(({ id, type, at, userId, data }) => ({ id, type, at, userId, data })), pending: ops.length - batch.length }, device: true,
         });
         const done: number[] = [];
         const rejected = [...state.rejected];
@@ -135,11 +135,12 @@ export function sync(): Promise<void> {
         set({ rejected: rejected.slice(0, 50), notes: [...notes, ...state.notes].slice(0, 10) });
         if (done.length < batch.length) break; // something to retry later
       }
-      const snap = await api<Snapshot>('/sync/pull', { device: true });
+      const snap = await api<Snapshot>('/sync/pull', { device: true, auth: false });
       await kv.set('snapshot', snap);
       const now = new Date().toISOString();
       await kv.set('lastSync', now);
       set({ online: true, lastSync: now, error: null });
+      window.dispatchEvent(new Event('tilli:online'));
       await rebuild(snap);
     } catch (e) {
       const offline = e instanceof ApiError && e.status === 0;
@@ -158,7 +159,7 @@ export function useTillSync(active: boolean) {
     if (!active) return;
     void loadTill();
     const t = setInterval(() => void sync(), 15_000);
-    const on = () => { set({ online: true }); void sync(); };
+    const on = () => { set({ online: true }); void sync().then(() => window.dispatchEvent(new Event('tilli:online'))); };
     const off = () => set({ online: false });
     window.addEventListener('online', on);
     window.addEventListener('offline', off);

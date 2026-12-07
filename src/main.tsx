@@ -5,6 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import '@fontsource-variable/inter';
 import './styles/spatial.css';
 import { MeProvider, useMe } from './lib/me';
+import { store } from './lib/api';
 import { NAV } from './lib/nav';
 import { AppShell } from './components/AppShell';
 import { ChooseBusiness, Register, Reset, SignIn, Verify } from './pages/Auth';
@@ -24,7 +25,8 @@ function RequireMe({ children }: { children: ReactNode }) {
   const { me, loading } = useMe();
   const loc = useLocation();
   if (loading) return <Loading />;
-  if (!me) return <Navigate to="/signin" replace state={{ from: loc.pathname }} />;
+  // On a registered till, signed-out people go back to the PIN screen.
+  if (!me) return <Navigate to={store.device ? '/till' : '/signin'} replace state={{ from: loc.pathname }} />;
   return <>{children}</>;
 }
 
@@ -76,3 +78,8 @@ createRoot(document.getElementById('root')!).render(
     </BrowserRouter>
   </StrictMode>,
 );
+
+// Keep the app on the device so tills open offline (production builds only).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+}

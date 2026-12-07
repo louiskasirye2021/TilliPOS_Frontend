@@ -6,7 +6,7 @@ import { api, store } from '../lib/api';
 import { Icon } from './Icon';
 
 function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolean; onToggle: () => void; onNavigate?: () => void }) {
-  const { me, signOut } = useMe();
+  const { me, signOut, reload } = useMe();
   const nav = useNavigate();
   const [day, setDay] = useState<{ openedAt: string } | null | undefined>(undefined);
   const loc = useLocation();
@@ -22,8 +22,9 @@ function Sidebar({ collapsed, onToggle, onNavigate }: { collapsed: boolean; onTo
   const branch = me.branches.find((b) => b.id === me.branchId) ?? me.branches[0];
   const groups = navFor(me.permissions);
   const out = async () => {
-    if (me.kind === 'staff') { store.clearStaff(); nav('/till'); return; }
-    await signOut(); nav('/signin');
+    // Leave the app first, so the sign-in guard doesn't redirect elsewhere.
+    if (me.kind === 'staff') { nav('/till', { replace: true }); store.clearStaff(); await reload(); return; }
+    nav(store.device ? '/till' : '/signin', { replace: true }); await signOut();
   };
 
   return (

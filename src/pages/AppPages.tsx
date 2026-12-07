@@ -168,8 +168,8 @@ export function Admin() {
       const d = await api<DeviceInfo>('/devices', { body: { branchId: me.branches[0]!.id, name: name || 'Till' } });
       store.saveDevice(d);
       // A till is a shared device: sign the owner out so staff use their PINs.
+      nav('/till', { replace: true });
       await signOut();
-      nav('/till');
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   const block = async (id: string) => {

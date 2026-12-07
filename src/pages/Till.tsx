@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, store } from '../lib/api';
+import { api, ApiError, store } from '../lib/api';
+import { kv } from '../lib/idb';
+import { checkOfflinePin, rememberPin } from '../lib/offlinePin';
+import { sync, type Snapshot } from '../lib/till';
 import { initials, useMe } from '../lib/me';
 import { Icon, Logo } from '../components/Icon';
 
@@ -21,12 +24,23 @@ export function Till() {
   const [busy, setBusy] = useState(false);
   const nav = useNavigate();
   const { reload } = useMe();
+  const [offline, setOffline] = useState(!navigator.onLine);
 
   useEffect(() => {
     if (!device) return;
+    // Refresh the till's offline copy (menu, bills, and the offline PIN checks) at the start of a shift.
+    void sync();
+    const fromCopy = async () => {
+      const snap = await kv.get<Snapshot>('snapshot');
+      return (snap?.staff ?? []).filter((x) => x.pin_offline).map((x) => ({ id: x.id, name: x.name, role: x.role })).sort((a, b) => a.name.localeCompare(b.name));
+    };
     api<{ staff: Staff[] }>('/devices/this/staff', { device: true, auth: false })
-      .then((r) => { setStaff(r.staff); if (r.staff.length === 1) setWho((w) => w ?? r.staff[0]!); })
-      .catch((e) => { setErr(e.message); if (e.code === 'no_device') store.forgetDevice(); });
+      .then((r) => r.staff)
+      .catch(async (e) => {
+        if (e instanceof ApiError && e.status === 0) { setOffline(true); return fromCopy(); }
+        setErr(e.message); if (e.code === 'no_device') store.forgetDevice(); return [] as Staff[];
+      })
+      .then((list) => { setStaff(list); if (list.length === 1) setWho((w) => w ?? list[0]!); });
   }, [device]);
 
   useEffect(() => {
@@ -35,9 +49,22 @@ export function Till() {
     const t = setTimeout(async () => {
       setBusy(true);
       try {
-        const r = await api<{ accessToken: string }>('/devices/this/pin', { body: { userId: who.id, pin }, device: true, auth: false });
-        store.clearSession();
-        store.saveStaff(r.accessToken);
+        try {
+          const r = await api<{ accessToken: string }>('/devices/this/pin', { body: { userId: who.id, pin }, device: true, auth: false });
+          store.clearSession();
+          store.saveStaff(r.accessToken);
+        } catch (e) {
+          if (!(e instanceof ApiError && e.status === 0)) throw e;
+          // No internet: check the PIN against the till's offline copy.
+          const snap = await kv.get<Snapshot>('snapshot');
+          const c = await checkOfflinePin(who.id, pin, snap?.staff.find((x) => x.id === who.id)?.pin_offline);
+          if (c.result === 'unavailable') throw new Error(`${who.name.split(' ')[0]} hasn't signed in on this till online yet, so the PIN can't be checked offline.`);
+          if (c.result === 'locked') throw new Error('Too many wrong PINs. Ask a manager, or wait 15 minutes.');
+          if (c.result === 'wrong') throw new Error(`Wrong PIN. ${c.left} tries left.`);
+          store.clearSession();
+          rememberPin(who.id, pin); // swapped for a server session when the internet is back
+        }
+        store.setTillUser(who.id);
         await reload();
         nav('/app/myday');
       } catch (e) { setErr((e as Error).message); setPin(''); } finally { setBusy(false); }
@@ -59,8 +86,8 @@ export function Till() {
       <header className="glass" style={{ borderRadius: 20, padding: '10px 12px 10px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <Logo height={28} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {device && <span style={{ height: 34, display: 'inline-flex', alignItems: 'center', gap: 8, padding: '0 12px', borderRadius: 999, background: 'rgba(22,20,31,.05)', fontSize: 13, fontWeight: 600 }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#15803D' }} />{device.name}</span>}
+          {device && <span style={{ height: 34, display: 'inline-flex', alignItems: 'center', gap: 8, padding: '0 12px', borderRadius: 999, background: offline ? '#fef3c7' : 'rgba(22,20,31,.05)', fontSize: 13, fontWeight: 600 }}>
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: offline ? '#F59E0B' : '#15803D' }} />{device.name}{offline ? ' · offline' : ''}</span>}
           <Clock />
         </div>
       </header>

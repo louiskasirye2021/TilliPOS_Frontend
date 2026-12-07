@@ -1,6 +1,6 @@
 /** Talks to the Tilli API. Keeps the owner's tokens and the till's device token. */
 const BASE = '/api/v1';
-const K = { access: 'tilli.access', refresh: 'tilli.refresh', business: 'tilli.business', device: 'tilli.device', staff: 'tilli.staff' };
+const K = { access: 'tilli.access', refresh: 'tilli.refresh', business: 'tilli.business', device: 'tilli.device', staff: 'tilli.staff', tillUser: 'tilli.tillUser' };
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string, public body?: Record<string, unknown>) { super(message); }
@@ -19,11 +19,14 @@ export const store = {
     if (s.business) localStorage.setItem(K.business, s.business.id);
   },
   saveStaff(token: string) { sessionStorage.setItem(K.staff, token); },
+  /** Who is signed in on this till (set by the PIN screen, online or offline). */
+  get tillUser(): string | null { return sessionStorage.getItem(K.tillUser); },
+  setTillUser(id: string | null) { if (id) sessionStorage.setItem(K.tillUser, id); else sessionStorage.removeItem(K.tillUser); },
   saveDevice(d: DeviceInfo) { localStorage.setItem(K.device, JSON.stringify(d)); },
-  clearSession() { [K.access, K.refresh, K.business].forEach((k) => localStorage.removeItem(k)); sessionStorage.removeItem(K.staff); },
-  clearStaff() { sessionStorage.removeItem(K.staff); },
+  clearSession() { [K.access, K.refresh, K.business].forEach((k) => localStorage.removeItem(k)); sessionStorage.removeItem(K.staff); sessionStorage.removeItem(K.tillUser); },
+  clearStaff() { sessionStorage.removeItem(K.staff); sessionStorage.removeItem(K.tillUser); },
   forgetDevice() { localStorage.removeItem(K.device); },
-  get isStaff() { return !!sessionStorage.getItem(K.staff); },
+  get isStaff() { return !!sessionStorage.getItem(K.staff) || !!sessionStorage.getItem(K.tillUser); },
 };
 
 let refreshing: Promise<boolean> | null = null;
