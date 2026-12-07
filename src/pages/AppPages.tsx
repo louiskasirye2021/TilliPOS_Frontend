@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { formatMoney } from '@tilli/core';
+import { formatMoney } from '../shared';
 import { api, store, type DeviceInfo } from '../lib/api';
 import { findNav } from '../lib/nav';
 import { can, trialDaysLeft, useMe } from '../lib/me';

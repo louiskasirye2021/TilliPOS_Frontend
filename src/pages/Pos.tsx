@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { formatMoney, settle, uuidv7, type Tender } from '@tilli/core';
+import { formatMoney, settle, uuidv7, type Tender } from '../shared';
 import { api, store } from '../lib/api';
 import { can, useMe } from '../lib/me';
 import { act, nextReceiptNo, previewTotal, sync, useTill, useTillSync, type Order, type Product, type Table } from '../lib/till';

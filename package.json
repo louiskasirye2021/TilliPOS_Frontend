@@ -1,21 +1,32 @@
 {
-  "name": "tilli",
+  "name": "tillipos-frontend",
+  "version": "0.1.0",
   "private": true,
-  "description": "Tilli: point of sale for bars and restaurants, by Kemlok Technologies",
-  "workspaces": [
-    "shared",
-    "backend",
-    "frontend"
-  ],
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.27.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.11",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.2",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.47",
+    "tailwindcss": "^3.4.14",
+    "typescript": "^5.6.0",
+    "vite": "^5.4.9"
+  },
+  "description": "Tilli POS frontend: React + Vite web app",
   "engines": {
     "node": ">=22"
-  },
-  "scripts": {
-    "dev:backend": "npm run dev -w @tilli/api",
-    "dev:frontend": "npm run dev -w @tilli/web",
-    "migrate": "npm run migrate -w @tilli/api",
-    "test": "npm run test -w @tilli/core && npm run test -w @tilli/api && npm run build -w @tilli/web",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "setup": "npm install && npm run migrate"
   }
 }

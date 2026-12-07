@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { cashDifference, formatMoney } from '@tilli/core';
+import { cashDifference, formatMoney } from '../shared';
 import { api } from '../lib/api';
 import { can, useMe } from '../lib/me';
 import { sync } from '../lib/till';

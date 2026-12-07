@@ -4,7 +4,7 @@
  * fresh copy. IDs are UUID v7 made here, so a resend never doubles anything.
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { billTotals, uuidv7 } from '@tilli/core';
+import { billTotals, uuidv7 } from '../shared';
 import { api, ApiError } from './api';
 import { kv, outbox, type OutboxOp } from './idb';
 

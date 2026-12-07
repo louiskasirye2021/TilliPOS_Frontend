@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { formatMoney } from '@tilli/core';
+import { formatMoney } from '../shared';
 import { api } from '../lib/api';
 import { can, useMe } from '../lib/me';
 import { Card, PageHero } from '../components/AppShell';
