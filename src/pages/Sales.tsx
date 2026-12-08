@@ -5,6 +5,8 @@ import { can, useMe } from '../lib/me';
 import { daysAgo, downloadCsv, monthStart, nice, time, today } from '../lib/dates';
 import { PageHero } from '../components/AppShell';
 import { Modal, Pill, Stat, useToast } from '../components/ui';
+import { Btn, Footer, Seg } from '../components/form';
+import { Printer, RotateCcw, Undo2 } from 'lucide-react';
 import { PrintPortal, ReceiptPaper, receiptFromServer, type ReceiptData, type ServerOrder } from '../components/Receipt';
 
 const METHOD: Record<string, string> = { cash: 'Cash', mtn: 'MTN MoMo', airtel: 'Airtel Money', card: 'Card', bank: 'Bank', credit: 'Credit' };
@@ -112,9 +114,9 @@ function SaleDetail({ id, onClose, onChanged }: { id: string; onClose: () => voi
   const receipt = o && me ? receiptFromServer(o, { name: me.business.name, tin: me.business.tin, vat_registered: me.business.vat_registered, address: branch?.address, phone: branch?.phone }, settings.receipt) : null;
 
   return (
-    <Modal title={o ? `Sale ${o.receipt_no}` : 'Sale'} onClose={onClose} width={mode === 'view' ? 720 : 520}>
+    <Modal title={o ? (mode === 'refund' ? `Refund ${o.receipt_no}` : mode === 'reopen' ? `Reopen ${o.receipt_no}` : `Sale ${o.receipt_no}`) : 'Sale'} tone={mode === 'view' ? 'ink' : 'orange'}
+      sub={o ? `${o.table_label ?? 'No table'} · ${o.waiter} · ${o.closed_at ? `${new Date(o.closed_at).toLocaleDateString('en-GB')} ${time(o.closed_at)}` : 'open'}` : undefined} onClose={onClose} width={mode === 'view' ? 720 : 520}>
       {(close) => !o ? <div className="skeleton" style={{ height: 200 }} /> : (<>
-        <p style={{ margin: '0 0 12px', fontSize: 14, color: '#6b6878' }}>{o.table_label ?? 'No table'} · {o.waiter} · {o.closed_at ? `${new Date(o.closed_at).toLocaleDateString('en-GB')} ${time(o.closed_at)}` : 'open'}</p>
         {mode === 'view' && (
           <div className="flex flex-col md:flex-row" style={{ gap: 16 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -129,16 +131,17 @@ function SaleDetail({ id, onClose, onChanged }: { id: string; onClose: () => voi
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderTop: '1px solid rgba(22,20,31,.12)', fontWeight: 700 }}><span>Total</span><span className="num">{formatMoney(Number(o.total))}</span></div>
               {o.payments.map((p, i) => <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, color: '#55526a' }}><span>{METHOD[p.method]}{p.reference ? ` · ${p.reference}` : ''}</span><span className="num">{ugx(Number(p.amount))}</span></div>)}
               {o.refunds.map((r) => <div key={r.id} style={{ marginTop: 8, padding: 10, borderRadius: 12, background: '#fff7ed', fontSize: 13 }}><strong>Refunded {formatMoney(Number(r.amount))}</strong> in {METHOD[r.method]} by {r.by} · {r.reason}</div>)}
-              {o.status !== 'void' && (
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16 }}>
-                  {receipt && <button className="btn-ink" style={{ width: 'auto', padding: '0 18px', height: 44 }} onClick={() => setPrinting(receipt)}>Reprint receipt</button>}
-                  {can(me, 'approve') && Number(o.refunded) < Number(o.total) && <button onClick={() => setMode('refund')} className="btn-outline">Refund</button>}
-                  {can(me, 'approve') && Number(o.refunded) === 0 && <button onClick={() => setMode('reopen')} className="btn-outline">Reopen bill</button>}
-                </div>
-              )}
             </div>
             {receipt && o.status !== 'void' && <div className="md-only" style={{ flex: 'none', alignSelf: 'flex-start', boxShadow: '0 10px 30px -12px rgba(22,20,31,.3)', borderRadius: 4, transform: 'scale(.9)', transformOrigin: 'top right' }}><ReceiptPaper r={receipt} /></div>}
           </div>
+        )}
+        {mode === 'view' && (
+          <Footer>
+            {o.status !== 'void' && can(me, 'approve') && Number(o.refunded) === 0 && <Btn onClick={() => setMode('reopen')}><RotateCcw />Reopen bill</Btn>}
+            {o.status !== 'void' && can(me, 'approve') && Number(o.refunded) < Number(o.total) && <Btn className="border-red-200 text-red-700 hover:bg-red-50" onClick={() => setMode('refund')}><Undo2 />Refund</Btn>}
+            <Btn onClick={close}>Close</Btn>
+            {receipt && o.status !== 'void' && <Btn variant="primary" onClick={() => setPrinting(receipt)}><Printer />Reprint receipt</Btn>}
+          </Footer>
         )}
         {mode === 'refund' && <RefundForm o={o} live={live} refundedQty={refundedQty} onCancel={() => setMode('view')} onDone={(amount) => { toast(`Refunded ${formatMoney(amount)}`); setMode('view'); void load(); onChanged(); }} />}
         {mode === 'reopen' && <ReopenForm id={o.id} onCancel={() => setMode('view')} onDone={() => { toast('Bill reopened. Find it in the Waiting List.'); onChanged(); close(); }} />}
@@ -178,17 +181,17 @@ function RefundForm({ o, live, refundedQty, onCancel, onDone }: { o: Detail; liv
           </div>
         );
       })}
-      <label className="lbl" htmlFor="rf-m">Give the money back as</label>
-      <select id="rf-m" className="field" value={method} onChange={(e) => setMethod(e.target.value)}>{['cash', 'mtn', 'airtel', 'card', 'bank'].map((m) => <option key={m} value={m}>{METHOD[m]}</option>)}</select>
+      <p className="lbl">Give the money back as</p>
+      <Seg label="Refund method" value={method} onChange={setMethod} items={['cash', 'mtn', 'airtel', 'card', 'bank'].map((m) => [m, METHOD[m]!])} />
       <label className="lbl" htmlFor="rf-r">Why?</label>
       <input id="rf-r" className="field" placeholder="e.g. Warm beer, sent back" value={reason} onChange={(e) => setReason(e.target.value)} required />
-      <label style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 12, fontSize: 14, fontWeight: 600 }}><input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} style={{ width: 18, height: 18, accentColor: '#16141f' }} />Put the items back in stock</label>
+      <label style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 12, fontSize: 14, fontWeight: 600 }}><input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} style={{ width: 18, height: 18, accentColor: '#ea580c' }} />Put the items back in stock</label>
       {err && <div className="err">{err}</div>}
-      <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
-        <button type="button" onClick={onCancel} className="btn-outline" style={{ flex: 1, height: 50 }}>Back</button>
-        <button className="btn-ink" style={{ flex: 2 }} disabled={!chosen.length || busy}>{busy ? 'Refunding…' : chosen.length ? `Refund ${formatMoney(Math.max(0, estimate))}` : 'Choose items'}</button>
-      </div>
       <p style={{ margin: '10px 0 0', fontSize: 13, color: '#6b6878' }}>A cash refund comes out of today's drawer, so End of Day expects less cash.</p>
+      <Footer hint={!chosen.length ? 'Tap + on the items coming back' : !reason.trim() ? 'Say why' : undefined}>
+        <Btn onClick={onCancel}>Back</Btn>
+        <Btn type="submit" variant="danger" disabled={!chosen.length || !reason.trim() || busy}>{busy ? 'Refunding…' : `Refund ${formatMoney(Math.max(0, chosen.length ? estimate : 0))}`}</Btn>
+      </Footer>
     </form>
   );
 }
@@ -205,10 +208,10 @@ function ReopenForm({ id, onCancel, onDone }: { id: string; onCancel: () => void
       <label className="lbl" htmlFor="ro-r">Why?</label>
       <input id="ro-r" className="field" placeholder="e.g. Paid by MoMo, recorded as cash" value={reason} onChange={(e) => setReason(e.target.value)} required />
       {err && <div className="err">{err}</div>}
-      <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
-        <button type="button" onClick={onCancel} className="btn-outline" style={{ flex: 1, height: 50 }}>Back</button>
-        <button className="btn-ink" style={{ flex: 2 }} disabled={busy}>{busy ? 'Reopening…' : 'Reopen bill'}</button>
-      </div>
+      <Footer hint={!reason.trim() ? 'Say why' : undefined}>
+        <Btn onClick={onCancel}>Back</Btn>
+        <Btn type="submit" variant="primary" disabled={busy || !reason.trim()}>{busy ? 'Reopening…' : 'Reopen bill'}</Btn>
+      </Footer>
     </form>
   );
 }

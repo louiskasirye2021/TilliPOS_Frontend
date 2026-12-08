@@ -8,7 +8,8 @@ import { createContext, useCallback, useContext, useRef, useState, type ReactNod
 import { useMe } from '../lib/me';
 import { checkOfflinePin } from '../lib/offlinePin';
 import { useTill } from '../lib/till';
-import { Icon } from './Icon';
+import { ShieldCheck } from 'lucide-react';
+import { Btn, Footer, Notice } from './form';
 import { Modal } from './ui';
 
 type Ask = (permission: string, what: string) => Promise<{ ok: boolean; approvedBy?: string }>;
@@ -53,25 +54,34 @@ function ApprovalDialog({ permission, what, onDone }: { permission: string; what
   const press = (k: string) => { setErr(null); const next = k === 'del' ? pin.slice(0, -1) : (pin + k).slice(0, 6); setPin(next); if (next.length >= 4 && k !== 'del') void submit(next); };
 
   return (
-    <Modal title="Manager approval needed" onClose={() => onDone({ ok: false })} width={420}>
-      <p style={{ margin: '0 0 14px', fontSize: 14, color: '#55526a' }}>{what}. A manager confirms with their PIN.</p>
-      {!managers.length ? (
-        <p style={{ fontSize: 14, color: '#b91c1c' }}>No manager with a PIN works at this branch. The owner can add one in Staff Management.</p>
-      ) : (<>
-        <div role="radiogroup" aria-label="Manager" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {managers.map((m) => <button key={m.id} role="radio" aria-checked={who === m.id} className={who === m.id ? 'chip on' : 'chip'} onClick={() => { setWho(m.id); setPin(''); setErr(null); }}>{m.name}</button>)}
-        </div>
-        <div aria-label={`${pin.length} digits entered`} style={{ display: 'flex', gap: 12, justifyContent: 'center', margin: '18px 0' }}>
-          {Array.from({ length: Math.max(4, pin.length) }, (_, i) => <span key={i} style={{ width: 14, height: 14, borderRadius: '50%', boxSizing: 'border-box', ...(i < pin.length ? { background: '#16141F' } : { border: '2px solid rgba(22,20,31,.25)' }) }} />)}
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
-          {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k) => k === '' ? <span key="x" /> : (
-            <button key={k} className="key" disabled={!who || busy} onClick={() => press(k)} aria-label={k === 'del' ? 'Delete last digit' : undefined} style={{ height: 54 }}>
-              {k === 'del' ? <Icon name="back" size={20} color="#16141F" /> : k}
-            </button>
+    <Modal title="Manager approval needed" sub={<>{what}. A manager confirms with their PIN.</>} icon={<ShieldCheck />} center onClose={() => onDone({ ok: false })} width={360}>
+      {(close) => !managers.length ? (<>
+        <Notice tone="red">No manager with a PIN works at this branch. The owner can add one in Staff Management.</Notice>
+        <Footer><Btn onClick={close}>Close</Btn></Footer>
+      </>) : (<>
+        {managers.length > 1 && (
+          <div role="radiogroup" aria-label="Manager" className="mb-3 flex flex-wrap justify-center gap-1.5">
+            {managers.map((m) => <button key={m.id} type="button" role="radio" aria-checked={who === m.id} onClick={() => { setWho(m.id); setPin(''); setErr(null); }}
+              className={`h-9 rounded-full px-3.5 text-sm font-medium transition ${who === m.id ? 'bg-orange-500 text-white' : 'bg-white text-stone-700 ring-1 ring-stone-200 hover:ring-stone-300'}`}>{m.name}</button>)}
+          </div>
+        )}
+        {managers.length === 1 && <p className="-mt-1 mb-3 text-center text-sm font-medium text-stone-700">{managers[0]!.name}</p>}
+        <div aria-label={`${pin.length} digits entered`} className="my-2 flex justify-center gap-2">
+          {Array.from({ length: Math.max(4, pin.length) }, (_, i) => (
+            <div key={i} className={`flex h-11 w-11 items-center justify-center rounded-lg border-2 ${err ? 'border-red-500 bg-red-50' : pin.length > i ? 'border-orange-600 bg-orange-50' : 'border-gray-300'}`}>
+              {pin.length > i && <div className={`h-2.5 w-2.5 rounded-full ${err ? 'bg-red-500' : 'bg-orange-600'}`} />}
+            </div>
           ))}
         </div>
-        {err && <div className="err" role="alert" style={{ textAlign: 'center' }}>{err}</div>}
+        {err && <p role="alert" className="-mt-1 mb-2 text-center text-sm text-red-600">{err}</p>}
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'cancel'].map((k) => k === 'cancel'
+            ? <button key={k} type="button" onClick={close} className="h-12 rounded-xl text-sm font-medium text-gray-500 hover:bg-black/5">Cancel</button>
+            : <button key={k} type="button" disabled={!who || busy} onClick={() => press(k)} aria-label={k === 'del' ? 'Delete last digit' : undefined}
+                className={`h-12 rounded-xl border border-gray-300 bg-gray-100 text-lg font-semibold text-gray-900 transition disabled:opacity-50 ${k === 'del' ? 'hover:bg-red-600 hover:text-white' : 'hover:bg-orange-600 hover:text-white'}`}>
+                {k === 'del' ? '←' : k}
+              </button>)}
+        </div>
       </>)}
     </Modal>
   );

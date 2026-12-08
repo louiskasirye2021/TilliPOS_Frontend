@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { nice } from '../lib/dates';
 import { PageHero } from '../components/AppShell';
 import { Modal, Stat, Tabs, useToast } from '../components/ui';
+import { Btn, Footer } from '../components/form';
 
 interface CreditRow { id: string; receipt_no: string; table_label: string | null; customer_name: string | null; customer_phone: string | null; day: string; onCredit: number; repaid: number; owed: number; last_repaid_at: string | null }
 interface CreditData { summary: { owed: number; customers: number; repaidToday: number; oldest: { name: string | null; day: string } | null }; credit: CreditRow[] }
@@ -74,19 +75,21 @@ function Repay({ row, onClose, onDone }: { row: CreditRow; onClose: () => void; 
   };
   const M: [string, string][] = [['cash', 'Cash'], ['mtn', 'MTN MoMo'], ['airtel', 'Airtel Money'], ['card', 'Card'], ['bank', 'Bank']];
   return (
-    <Modal title={`${row.customer_name} pays back`} onClose={onClose}>
-      <form onSubmit={submit}>
-        <p style={{ margin: 0, fontSize: 14, color: '#6b6878' }}>Still owed: <strong className="num" style={{ color: '#16141f' }}>{formatMoney(row.owed)}</strong> on {row.receipt_no}</p>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 14 }}>
+    <Modal title={`${row.customer_name} pays back`} tone="orange" sub={`${row.receipt_no} · still owed ${formatMoney(row.owed)}`} onClose={onClose}>
+      {(close) => (<form onSubmit={submit}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
           {M.map(([m, l]) => <button type="button" key={m} aria-pressed={method === m} onClick={() => setMethod(m)} className={method === m ? 'chip on' : 'chip'}>{l}</button>)}
         </div>
         <label className="lbl" htmlFor="rp-a">Amount (UGX)</label>
         <input id="rp-a" className="field num" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, '') ? Number(e.target.value.replace(/\D/g, '')).toLocaleString('en-US') : '')} />
         {method !== 'cash' && <><label className="lbl" htmlFor="rp-r">Transaction ID</label><input id="rp-r" className="field" value={ref} onChange={(e) => setRef(e.target.value)} required /></>}
         {err && <div className="err">{err}</div>}
-        <button className="btn-ink" style={{ marginTop: 18 }} disabled={busy || n <= 0}>{busy ? 'Saving…' : `Take ${formatMoney(n)}`}</button>
         <p style={{ margin: '10px 0 0', fontSize: 13, color: '#6b6878' }}>It counts in today's End of Day{method === 'cash' ? ', in the cash drawer' : ''}.</p>
-      </form>
+        <Footer hint={n <= 0 ? 'Enter the amount' : n > row.owed ? `More than the ${formatMoney(row.owed)} owed` : undefined}>
+          <Btn onClick={close}>Cancel</Btn>
+          <Btn type="submit" variant="pay" disabled={busy || n <= 0}>{busy ? 'Saving…' : `Take ${formatMoney(n)}`}</Btn>
+        </Footer>
+      </form>)}
     </Modal>
   );
 }

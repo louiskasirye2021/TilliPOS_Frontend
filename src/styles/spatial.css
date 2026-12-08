@@ -73,14 +73,17 @@ a:hover { color: #c2410c; }
 .nav-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 /* forms (auth screens) */
-.field { box-sizing: border-box; width: 100%; height: 50px; border-radius: 14px; border: 1px solid rgba(22,20,31,.12); background: rgba(255,255,255,.8); padding: 0 14px; font-size: 16px; color: var(--ink); outline: none; transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
-.field:focus { border-color: rgba(242,100,25,.6); box-shadow: 0 0 0 4px rgba(242,100,25,.14); }
-.lbl { display: block; margin: 16px 0 8px; font-size: 14px; font-weight: 600; }
-.btn-ink { width: 100%; height: 52px; border: none; border-radius: 14px; background: var(--ink); color: #fff; font-size: 16px; font-weight: 700; box-shadow: 0 10px 24px -12px rgba(22,20,31,.6); transition: transform var(--dur-fast); }
+.field { box-sizing: border-box; width: 100%; height: 44px; border-radius: 12px; border: 1px solid #d1d5db; background: #fff; padding: 0 12px; font-size: 15px; color: var(--ink); outline: none; box-shadow: inset 0 1px 2px rgba(22,20,31,.04); transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
+.field:hover { border-color: #9ca3af; }
+.field:focus { border-color: rgba(234,88,12,.6); box-shadow: 0 0 0 4px rgba(234,88,12,.15); }
+.lbl { display: block; margin: 16px 0 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
+.btn-ink { width: 100%; height: 48px; border: none; border-radius: 12px; background: #ea580c; color: #fff; font-size: 15px; font-weight: 600; box-shadow: 0 1px 2px rgba(22,20,31,.12); transition: background var(--dur-fast), transform var(--dur-fast); }
+.btn-ink:hover { background: #c2410c; }
+.btn-ink:disabled { background: #f5f5f4; color: #a8a29e; box-shadow: none; }
 .btn-ink:active { transform: scale(.985); }
 .btn-orange { display: inline-flex; height: 40px; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border-radius: 12px; border: none; background: linear-gradient(180deg,#ff7a2e,#e9560f); color: #fff; font-size: 14px; font-weight: 600; box-shadow: 0 10px 24px -10px rgba(242,100,25,.9), inset 0 1px 0 rgba(255,255,255,.3); text-decoration: none; }
 .btn-ghost-dark { height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.08); color: #fff; font-size: 14px; font-weight: 500; }
-.err { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: #fef2f2; color: #b91c1c; font-size: 14px; font-weight: 500; }
+.err { margin-top: 14px; padding: 10px 12px; border-radius: 8px; border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; font-size: 14px; }
 .photo-panel { background: linear-gradient(180deg, rgba(18,16,24,.45) 0%, rgba(18,16,24,.2) 30%, rgba(18,16,24,.88) 62%, rgba(18,16,24,.96) 100%), var(--photo) 50% 25%/cover; }
 .digit { box-sizing: border-box; width: 100%; height: 58px; border-radius: 14px; border: 1px solid rgba(22,20,31,.14); background: rgba(255,255,255,.85); text-align: center; font-size: 24px; font-weight: 700; color: var(--ink); outline: none; }
 .digit:focus { border: 2px solid var(--ink); }
@@ -160,9 +163,10 @@ button.glass:not(:disabled):hover, a.glass:hover { box-shadow: var(--highlight),
 @keyframes line-in { from { opacity: 0; transform: translate3d(8px, 0, 0); } to { opacity: 1; transform: none; } }
 
 /* Small shared controls. */
-.btn-outline { height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid rgba(22,20,31,.14); background: #fff; font-size: 14px; font-weight: 700; color: var(--ink); }
+.btn-outline { height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid rgba(0,0,0,.1); background: rgba(255,255,255,.8); font-size: 14px; font-weight: 500; color: var(--ink); box-shadow: 0 1px 2px rgba(22,20,31,.05); }
+.btn-outline:hover { background: #fff; border-color: rgba(0,0,0,.15); }
 .chip { height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(22,20,31,.1); background: #fff; font-size: 13px; font-weight: 600; color: var(--ink); }
-.chip.on { border: 1.5px solid var(--ink); background: var(--ink); color: #fff; }
+.chip.on { border: 1px solid #f97316; background: #f97316; color: #fff; }
 .icon-btn { width: 36px; height: 36px; border-radius: 10px; border: none; background: transparent; display: grid; place-items: center; }
 .icon-btn:hover { background: rgba(22,20,31,.06); }
 .qty-btn { width: 32px; height: 32px; border-radius: 10px; border: 1px solid rgba(22,20,31,.1); background: #fff; font-size: 18px; }

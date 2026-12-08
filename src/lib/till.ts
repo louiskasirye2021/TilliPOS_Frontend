@@ -48,8 +48,8 @@ function applyLocal(snap: Snapshot, op: OutboxOp): Snapshot {
   const drop = (id: string) => { s.orders = s.orders.filter((x) => x.id !== id); };
   switch (op.type) {
     case 'order.open': {
-      const who = s.staff.find((x) => x.id === op.userId);
-      s.orders.push({ id: d.orderId, receipt_no: d.receiptNo, table_id: d.tableId ?? null, table_label: d.tableLabel ?? null, waiter_id: op.userId, waiter: who?.name ?? '', customer_name: d.customerName ?? null, discount_percent: 0, discount_amount: 0, total: 0, paid: 0, opened_at: op.at, lines: [], pending: true });
+      const who = s.staff.find((x) => x.id === (d.waiterId ?? op.userId));
+      s.orders.push({ id: d.orderId, receipt_no: d.receiptNo, table_id: d.tableId ?? null, table_label: d.tableLabel ?? null, waiter_id: d.waiterId ?? op.userId, waiter: who?.name ?? '', customer_name: d.customerName ?? null, discount_percent: 0, discount_amount: 0, total: 0, paid: 0, opened_at: op.at, lines: [], pending: true });
       break;
     }
     case 'order.lines': {

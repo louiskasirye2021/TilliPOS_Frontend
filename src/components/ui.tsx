@@ -11,8 +11,13 @@ export function Pill({ children, tone = 'gray' }: { children: ReactNode; tone?: 
   return <span style={{ display: 'inline-flex', alignItems: 'center', height: 24, padding: '0 10px', borderRadius: 999, background: c[0], color: c[1], fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>{children}</span>;
 }
 
-/** A dialog that fades and lifts in, and plays its exit before closing. Esc and the backdrop close it. */
-export function Modal({ title, onClose, children, width = 520, hideTitle = false }: { title: string; onClose: () => void; children: ReactNode | ((close: () => void) => ReactNode); width?: number; hideTitle?: boolean }) {
+/** A dialog that fades and lifts in, and plays its exit before closing. Esc and the backdrop close it.
+ *  Laid out like our earlier POS: title (orange for money/action forms, red for destructive),
+ *  a grey line under it, the close button top-right; put a <Footer> from ./form at the bottom. */
+export function Modal({ title, sub, icon, tone = 'ink', onClose, children, width = 512, hideTitle = false, center = false }: {
+  title: string; sub?: ReactNode; icon?: ReactNode; tone?: 'ink' | 'orange' | 'red'; onClose: () => void;
+  children: ReactNode | ((close: () => void) => ReactNode); width?: number; hideTitle?: boolean; center?: boolean;
+}) {
   const [leaving, setLeaving] = useState(false);
   const close = useCallback(() => {
     if (reduceMotion()) return onClose();
@@ -27,14 +32,19 @@ export function Modal({ title, onClose, children, width = 520, hideTitle = false
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('keydown', onKey); prev?.focus?.(); };
   }, [close]);
+  const titleColour = { ink: 'text-stone-900', orange: 'text-orange-600', red: 'text-red-600' }[tone];
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={title} className={leaving ? 'modal leaving' : 'modal'} style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 16 }}>
-      <div className="modal-backdrop" onClick={close} style={{ position: 'absolute', inset: 0, background: 'rgba(22,20,31,.38)', backdropFilter: 'blur(2px)' }} />
-      <div ref={panel} tabIndex={-1} className="glass-strong modal-panel" style={{ position: 'relative', width: '100%', maxWidth: width, maxHeight: '90dvh', overflow: 'auto', borderRadius: 24, padding: 24, outline: 'none' }}>
+      <div className="modal-backdrop" onClick={close} style={{ position: 'absolute', inset: 0, background: 'rgba(22,20,31,.32)', backdropFilter: 'blur(6px)' }} />
+      <div ref={panel} tabIndex={-1}
+        className="modal-panel relative w-full overflow-y-auto overscroll-contain rounded-3xl border border-white/80 bg-white/95 p-6 outline-none shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_0_0_1px_rgba(22,20,31,0.06),0_30px_80px_-20px_rgba(22,20,31,0.35)] backdrop-blur-2xl"
+        style={{ maxWidth: width, maxHeight: '92dvh' }}>
+        <button onClick={close} aria-label="Close" className="absolute right-4 top-4 z-10 rounded-full p-1.5 text-stone-500 opacity-70 transition hover:bg-black/5 hover:opacity-100"><Icon name="x" size={18} /></button>
         {!hideTitle && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 6 }}>
-            <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em' }}>{title}</h3>
-            <button onClick={close} aria-label="Close" className="icon-btn"><Icon name="x" size={20} /></button>
+          <div className={center ? 'mb-4 flex flex-col items-center gap-2 text-center' : 'mb-4 flex flex-col gap-1.5 pr-8'}>
+            {icon && center && <div className="mb-1 w-fit rounded-full bg-orange-100 p-3 text-orange-600 [&_svg]:h-7 [&_svg]:w-7">{icon}</div>}
+            <h3 className={`m-0 flex items-center gap-2 text-lg font-semibold leading-tight ${titleColour}`}>{icon && !center && <span className="[&_svg]:h-5 [&_svg]:w-5">{icon}</span>}{title}</h3>
+            {sub && <p className="m-0 text-sm text-stone-500">{sub}</p>}
           </div>
         )}
         {typeof children === 'function' ? children(close) : children}

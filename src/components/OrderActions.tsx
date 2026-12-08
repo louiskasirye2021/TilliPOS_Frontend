@@ -4,15 +4,16 @@ import { formatMoney, settle, uuidv7, type Tender } from '../shared';
 import { useMe } from '../lib/me';
 import { act, currentSnapshot, previewTotal, useTill, type Line, type Order } from '../lib/till';
 import { useApproval } from './Approval';
+import { ArrowRightLeft, CheckCircle2, Combine, Footprints, Minus, Plus, Split, Tag, XCircle } from 'lucide-react';
+import { Btn, Chips, DueBox, Field, Footer, Input, MoneyInput, Notice, Seg } from './form';
 import { Modal, useToast } from './ui';
 
 const ugx = (n: number) => n.toLocaleString('en-US');
 const METHODS: [Tender['method'], string][] = [['cash', 'Cash'], ['mtn', 'MTN MoMo'], ['airtel', 'Airtel Money'], ['card', 'Card'], ['bank', 'Bank']];
 export const tableLabel = (t: { name: string; colour: string | null }) => [t.name, t.colour].filter(Boolean).join(' ');
-const amountInput = (v: string) => (v.replace(/\D/g, '') ? Number(v.replace(/\D/g, '')).toLocaleString('en-US') : '');
 const num = (v: string) => Number(v.replace(/\D/g, '') || 0);
 
-/** Change table or waiter (Bampadde's "Move a table or change waiter"). */
+/** Change table or waiter (our earlier POS's "Move a table or change waiter"). */
 export function MoveDialog({ order, onClose }: { order: Order; onClose: () => void }) {
   const { me } = useMe();
   const snap = useTill().snap!;
@@ -23,6 +24,7 @@ export function MoveDialog({ order, onClose }: { order: Order; onClose: () => vo
   const [reason, setReason] = useState('');
   const busy = new Map(snap.orders.filter((o) => o.id !== order.id && o.table_id).map((o) => [o.table_id, o]));
   const waiters = snap.staff.filter((s) => s.permissions.includes('sell'));
+  const unchanged = tableId === order.table_id && label === (order.table_label ?? '') && waiter === order.waiter_id;
   const save = async (close: () => void) => {
     const data: Record<string, unknown> = { orderId: order.id, reason: reason || undefined };
     if (tableId !== order.table_id || label !== (order.table_label ?? '')) { data.tableId = tableId; data.tableLabel = label || null; }
@@ -32,29 +34,31 @@ export function MoveDialog({ order, onClose }: { order: Order; onClose: () => vo
     close();
   };
   return (
-    <Modal title="Change table or waiter" onClose={onClose} width={640}>
-      {(close) => (<>
-        <p style={{ margin: '0 0 10px', fontSize: 14, color: '#6b6878' }}>{order.table_label ?? order.receipt_no} · {order.waiter} · {formatMoney(order.total)}</p>
-        <p className="lbl" style={{ marginTop: 0 }}>Move to table</p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(84px, 1fr))', gap: 6, maxHeight: 220, overflow: 'auto' }}>
-          {snap.tables.map((t) => {
-            const on = tableId === t.id, other = busy.get(t.id);
-            return <button key={t.id} onClick={() => { setTableId(t.id); setLabel(tableLabel(t)); }} className={on ? 'chip on' : 'chip'} style={{ height: 48, background: on ? undefined : other ? '#fff1e8' : undefined }}>
-              {tableLabel(t)}{other && <span style={{ display: 'block', fontSize: 10, fontWeight: 600, color: on ? '#fff' : '#c2410c' }}>open bill</span>}</button>;
-          })}
-        </div>
-        {tableId && busy.get(tableId) && <p style={{ margin: '8px 0 0', fontSize: 13, color: '#92400e' }}>That table has its own bill. To put them together, use Merge tables instead.</p>}
-        <p className="lbl">Waiter</p>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{waiters.map((w) => <button key={w.id} className={waiter === w.id ? 'chip on' : 'chip'} onClick={() => setWaiter(w.id)}>{w.name}</button>)}</div>
-        <label className="lbl" htmlFor="mv-r">Reason (optional)</label>
-        <input id="mv-r" className="field" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Moved inside, rain" />
-        <button className="btn-ink" style={{ marginTop: 18 }} onClick={() => void save(close)} disabled={tableId === order.table_id && waiter === order.waiter_id}>Save</button>
-      </>)}
+    <Modal title="Change table or waiter" tone="orange" icon={<ArrowRightLeft />} sub={`${order.table_label ?? order.receipt_no} · ${order.waiter} · ${formatMoney(order.total)}`} onClose={onClose} width={620}>
+      {(close) => (<div className="space-y-4">
+        <Field label="Move to table">
+          <div className="grid max-h-56 grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-1.5 overflow-auto p-0.5">
+            {snap.tables.map((t) => {
+              const on = tableId === t.id, other = busy.get(t.id);
+              return <button key={t.id} type="button" onClick={() => { setTableId(t.id); setLabel(tableLabel(t)); }}
+                className={`flex h-12 flex-col items-center justify-center rounded-xl text-sm font-semibold transition ${on ? 'bg-orange-600 text-white' : other ? 'bg-orange-50 text-stone-900 ring-1 ring-orange-200' : 'bg-white text-stone-900 ring-1 ring-stone-200 hover:ring-orange-300'}`}>
+                {tableLabel(t)}{other && <span className={`text-[10px] font-medium ${on ? 'text-white/80' : 'text-orange-700'}`}>open bill</span>}</button>;
+            })}
+          </div>
+        </Field>
+        {tableId && busy.get(tableId) && <Notice tone="amber">That table has its own bill. To put them together, use Merge tables instead.</Notice>}
+        <Field label="Waiter"><Chips label="Waiter" value={waiter} onChange={setWaiter} items={waiters.map((w) => [w.id, w.name])} /></Field>
+        <Field label="Reason (optional)" htmlFor="mv-r"><Input id="mv-r" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Moved inside, rain" /></Field>
+        <Footer hint={unchanged ? 'Pick a different table or waiter' : undefined}>
+          <Btn onClick={close}>Cancel</Btn>
+          <Btn variant="primary" disabled={unchanged} onClick={() => void save(close)}>Save change</Btn>
+        </Footer>
+      </div>)}
     </Modal>
   );
 }
 
-/** Put several tables on one bill (Bampadde's "Merge Tables"). */
+/** Put several tables on one bill. */
 export function MergeDialog({ start, onClose }: { start?: Order; onClose: () => void }) {
   const { me } = useMe();
   const snap = useTill().snap!;
@@ -71,30 +75,33 @@ export function MergeDialog({ start, onClose }: { start?: Order; onClose: () => 
     close();
   };
   return (
-    <Modal title="Merge tables" onClose={onClose} width={600}>
-      {(close) => list.length < 2 ? <p style={{ fontSize: 14 }}>Not enough open tables to merge.</p> : (<>
-        <p style={{ margin: '0 0 10px', fontSize: 14, color: '#6b6878' }}>Choose the tables to put together, then which one keeps the bill.</p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 300, overflow: 'auto' }}>
+    <Modal title="Merge tables" tone="orange" icon={<Combine />} sub="Tick the tables to put together, then choose which one keeps the bill." onClose={onClose} width={580}>
+      {(close) => list.length < 2 ? (<><Notice tone="amber">There aren't two open tables to merge.</Notice><Footer><Btn onClick={close}>Close</Btn></Footer></>) : (<>
+        <div className="max-h-72 space-y-1.5 overflow-auto">
           {list.map((o) => {
             const on = picked.includes(o.id);
             return (
-              <div key={o.id} className="row-hover" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 14, border: on ? '1.5px solid #16141f' : '1px solid rgba(22,20,31,.08)', background: '#fff' }}>
-                <input type="checkbox" checked={on} onChange={() => toggle(o.id)} aria-label={`Merge ${o.table_label ?? o.receipt_no}`} style={{ width: 18, height: 18, accentColor: '#16141f' }} />
-                <div style={{ flex: 1 }}><strong>{o.table_label ?? o.receipt_no}</strong><div style={{ fontSize: 12, color: '#6b6878' }}>{o.waiter} · {o.lines.filter((l) => !l.voided).length} items</div></div>
-                <span className="num" style={{ fontWeight: 700 }}>{ugx(o.total)}</span>
-                {on && <button className={master === o.id ? 'chip on' : 'chip'} onClick={() => setMaster(o.id)} style={{ height: 30 }}>{master === o.id ? 'Keeps the bill' : 'Keep this'}</button>}
-              </div>
+              <label key={o.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 px-3 py-2.5 transition ${on ? 'border-orange-600 bg-orange-50' : 'border-gray-200 bg-white hover:border-orange-300'}`}>
+                <input type="checkbox" checked={on} onChange={() => toggle(o.id)} aria-label={`Merge ${o.table_label ?? o.receipt_no}`} className="h-4 w-4 accent-orange-600" />
+                <span className="min-w-0 flex-1"><span className="block font-semibold text-stone-900">{o.table_label ?? o.receipt_no}</span><span className="block text-xs text-stone-500">{o.waiter} · {o.lines.filter((l) => !l.voided).length} items</span></span>
+                <span className="font-semibold tabular-nums">{ugx(o.total)}</span>
+                {on && <button type="button" onClick={(e) => { e.preventDefault(); setMaster(o.id); }}
+                  className={`h-7 rounded-full px-2.5 text-xs font-medium ${master === o.id ? 'bg-orange-600 text-white' : 'bg-white text-orange-700 ring-1 ring-orange-300'}`}>{master === o.id ? 'Keeps the bill' : 'Keep this one'}</button>}
+              </label>
             );
           })}
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 14, fontSize: 15, fontWeight: 700 }}><span>Combined total</span><span className="num">{formatMoney(sel.reduce((a, o) => a + o.total, 0))}</span></div>
-        <button className="btn-ink" style={{ marginTop: 14 }} disabled={sel.length < 2 || !master} onClick={() => void merge(close)}>{sel.length < 2 ? 'Choose at least two tables' : `Merge ${sel.length} tables`}</button>
+        <div className="mt-3 flex justify-between rounded-lg bg-gray-50 p-3 text-sm"><span className="text-gray-600">Combined total</span><span className="font-semibold tabular-nums">{formatMoney(sel.reduce((a, o) => a + o.total, 0))}</span></div>
+        <Footer hint={sel.length < 2 ? 'Tick at least two tables' : undefined}>
+          <Btn onClick={close}>Cancel</Btn>
+          <Btn variant="primary" disabled={sel.length < 2 || !master} onClick={() => void merge(close)}>Merge {sel.length >= 2 ? `${sel.length} tables` : 'tables'}</Btn>
+        </Footer>
       </>)}
     </Modal>
   );
 }
 
-/** Pay a bill person by person (Bampadde's "Split bill"). */
+/** Pay a bill person by person. */
 export function SplitDialog({ orderId, onClose, onFullyPaid }: { orderId: string; onClose: () => void; onFullyPaid: () => void }) {
   const { me } = useMe();
   const snap = useTill().snap!;
@@ -108,133 +115,170 @@ export function SplitDialog({ orderId, onClose, onFullyPaid }: { orderId: string
   const [received, setReceived] = useState('');
   const [ref, setRef] = useState('');
   const [done, setDone] = useState<{ name: string; amount: number }[]>([]);
-  const [err, setErr] = useState<string | null>(null);
-  if (!o) return <Modal title="Split the bill" onClose={onClose}>{(close) => <><p style={{ fontSize: 15, fontWeight: 700, color: '#15803d' }}>Table fully paid.</p><button className="btn-ink" onClick={() => { close(); onFullyPaid(); }}>Done</button></>}</Modal>;
+  if (!o) return (
+    <Modal title="Split the bill" tone="orange" onClose={onClose}>{(close) => <><Notice tone="green">The table is fully paid.</Notice><Footer><Btn variant="primary" onClick={() => { close(); onFullyPaid(); }}>Done</Btn></Footer></>}</Modal>
+  );
   const left = o.total - (o.paid ?? 0);
   const live = o.lines.filter((l) => !l.voided);
-  const ratio = o.lines.reduce((a, l) => a + (l.voided ? 0 : l.unit_price * l.quantity - (l.discount ?? 0)), 0) ? o.total / o.lines.reduce((a, l) => a + (l.voided ? 0 : l.unit_price * l.quantity - (l.discount ?? 0)), 0) : 1;
-  const itemsShare = Math.round(live.reduce((a, l) => a + (qty[l.id] ?? 0) * (l.unit_price - (l.discount ?? 0) / l.quantity), 0) * ratio);
+  const gross = live.reduce((a, l) => a + l.unit_price * l.quantity - (l.discount ?? 0), 0);
+  const ratio = gross ? o.total / gross : 1;
+  const each = (l: Line) => l.unit_price - (l.discount ?? 0) / l.quantity;
+  const itemsShare = Math.round(live.reduce((a, l) => a + (qty[l.id] ?? 0) * each(l), 0) * ratio);
   const share = Math.min(left, mode === 'rest' ? left : mode === 'amount' ? num(amount) : itemsShare);
-  const cash = method === 'cash' ? Math.max(share, num(received)) : share;
+  const cash = method === 'cash' ? num(received) : share;
+  const blocker = share <= 0 ? (mode === 'items' ? 'Tap + on what this person had' : 'Enter the amount they are paying')
+    : method === 'cash' && received && cash < share ? `Short by ${formatMoney(share - cash)}`
+    : method !== 'cash' && !ref.trim() ? 'Type the transaction ID' : '';
   const take = async () => {
-    setErr(null);
-    if (share <= 0) return setErr('Choose what this person is paying for');
-    if (method !== 'cash' && !ref.trim()) return setErr('Enter the transaction ID');
-    await act('order.part', { orderId: o.id, label: name.trim() || null, tenders: [{ id: uuidv7(), method, amount: method === 'cash' ? cash : share, reference: method === 'cash' ? null : ref.trim() }] }, me!.user.id);
+    if (blocker) return;
+    const tendered = method === 'cash' ? Math.max(share, cash) : share;
+    await act('order.part', { orderId: o.id, label: name.trim() || null, tenders: [{ id: uuidv7(), method, amount: tendered, reference: method === 'cash' ? null : ref.trim() }] }, me!.user.id);
     setDone((d) => [...d, { name: name.trim() || `Person ${d.length + 1}`, amount: share }]);
-    if (method === 'cash' && cash > share) toast(`Change: ${formatMoney(cash - share)}`);
+    if (method === 'cash' && tendered > share) toast(`Give change: ${formatMoney(tendered - share)}`);
     setName(''); setQty({}); setAmount(''); setReceived(''); setRef(''); setMode('items');
     if (share >= left) { toast('Table fully paid'); onFullyPaid(); }
   };
+  const methods = METHODS.filter(([m]) => !snap.settings?.payments || snap.settings.payments.methods.includes(m));
   return (
-    <Modal title={`Split the bill · ${o.table_label ?? o.receipt_no}`} onClose={onClose} width={620}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 14 }}>
-        {[['Total bill', o.total], ['Already paid', o.paid ?? 0], ['Still owed', left]].map(([l, v]) => (
-          <div key={l as string} style={{ padding: 10, borderRadius: 12, background: 'rgba(22,20,31,.04)' }}><div style={{ fontSize: 12, color: '#6b6878' }}>{l}</div><div className="num" style={{ fontWeight: 800 }}>{ugx(v as number)}</div></div>
-        ))}
-      </div>
-      {done.length > 0 && <p style={{ margin: '0 0 10px', fontSize: 13, color: '#15803d' }}>Paid now: {done.map((d) => `${d.name} ${ugx(d.amount)}`).join(' · ')}</p>}
-      <label className="lbl" htmlFor="sp-n" style={{ marginTop: 0 }}>Who is paying</label>
-      <input id="sp-n" className="field" placeholder="Their name (optional), helps if they ask later" value={name} onChange={(e) => setName(e.target.value)} />
-      <div style={{ display: 'flex', gap: 6, margin: '14px 0 8px' }}>
-        {([['items', 'Their items'], ['amount', 'An amount'], ['rest', 'Everything left']] as const).map(([m, l]) => <button key={m} className={mode === m ? 'chip on' : 'chip'} onClick={() => setMode(m)}>{l}</button>)}
-      </div>
-      {mode === 'items' && live.map((l) => {
-        const n = qty[l.id] ?? 0;
-        return (
-          <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderTop: '1px solid rgba(22,20,31,.06)' }}>
-            <span style={{ flex: 1, fontSize: 14 }}>{l.name} <span style={{ color: '#8a8799' }}>× {l.quantity}</span></span>
-            <span className="num" style={{ fontSize: 13, color: '#6b6878', width: 70, textAlign: 'right' }}>{ugx(Math.round(l.unit_price - (l.discount ?? 0) / l.quantity))}</span>
-            <button className="qty-btn" aria-label="One less" disabled={!n} onClick={() => setQty({ ...qty, [l.id]: n - 1 })}>−</button>
-            <span className="num" style={{ width: 20, textAlign: 'center', fontWeight: 700 }}>{n}</span>
-            <button className="qty-btn" aria-label="One more" disabled={n >= l.quantity} onClick={() => setQty({ ...qty, [l.id]: n + 1 })}>+</button>
-          </div>
-        );
-      })}
-      {mode === 'amount' && <input aria-label="Amount" className="field num" inputMode="numeric" placeholder="Amount" value={amount} onChange={(e) => setAmount(amountInput(e.target.value))} />}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 14 }}>
-        {METHODS.filter(([m]) => !snap.settings?.payments || snap.settings.payments.methods.includes(m)).map(([m, l]) => <button key={m} className={method === m ? 'chip on' : 'chip'} onClick={() => setMethod(m)}>{l}</button>)}
-      </div>
-      {method === 'cash'
-        ? <input aria-label="Cash received" className="field num" style={{ marginTop: 10 }} inputMode="numeric" placeholder="Cash received (optional, to work out change)" value={received} onChange={(e) => setReceived(amountInput(e.target.value))} />
-        : <input aria-label="Transaction ID" className="field" style={{ marginTop: 10 }} placeholder="Transaction ID" value={ref} onChange={(e) => setRef(e.target.value)} />}
-      {err && <div className="err">{err}</div>}
-      <button className="btn-ink" style={{ marginTop: 16 }} disabled={share <= 0} onClick={() => void take()}>
-        {share > 0 ? `Take ${formatMoney(share)}${method === 'cash' && cash > share ? ` · change ${ugx(cash - share)}` : ''}` : 'Choose what they pay for'}
-      </button>
+    <Modal title="Split the bill" tone="orange" icon={<Split />} sub={`${o.table_label ?? o.receipt_no} · ${o.waiter}`} onClose={onClose} width={600}>
+      {(close) => (<div className="space-y-4">
+        <div className="grid grid-cols-3 gap-2 text-center">
+          {[['Total bill', o.total, 'bg-gray-50 border-gray-200 text-stone-900'], ['Already paid', o.paid ?? 0, 'bg-green-50 border-green-200 text-green-700'], ['Still owed', left, 'bg-orange-50 border-orange-200 text-orange-600']].map(([l, v, c]) => (
+            <div key={l as string} className={`rounded-xl border p-2.5 ${c}`}><p className="text-[11px] uppercase tracking-wide text-gray-500">{l}</p><p className="text-lg font-bold tabular-nums">{ugx(v as number)}</p></div>
+          ))}
+        </div>
+        {done.length > 0 && <Notice tone="green">Paid now: {done.map((d) => `${d.name} ${ugx(d.amount)}`).join(' · ')}</Notice>}
+        <Field label={<>Who is paying <span className="font-normal text-gray-500">(optional)</span></>} htmlFor="sp-n"><Input id="sp-n" placeholder="Their name, helps if they ask later" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="What are they paying for?">
+          <Seg label="Split by" value={mode} onChange={setMode} items={[['items', 'Their items'], ['amount', 'An amount'], ['rest', 'Everything left']]} />
+        </Field>
+        {mode === 'items' && (
+          <ul className="divide-y divide-stone-100 rounded-lg border border-gray-200 px-3">
+            {live.map((l) => {
+              const n = qty[l.id] ?? 0;
+              return (
+                <li key={l.id} className="flex items-center gap-2 py-2">
+                  <span className="min-w-0 flex-1 text-sm text-stone-800">{l.name} <span className="text-stone-400">× {l.quantity}</span></span>
+                  <span className="w-16 text-right text-xs tabular-nums text-stone-500">{ugx(Math.round(each(l)))}</span>
+                  <Stepper n={n} max={l.quantity} label={l.name} onChange={(v) => setQty({ ...qty, [l.id]: v })} />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {mode === 'amount' && <MoneyInput aria-label="Amount" placeholder={`Up to ${ugx(left)}`} value={amount} onChange={setAmount} className="h-12 text-lg" />}
+        {share > 0 && <DueBox label="This person pays" amount={formatMoney(share)} />}
+        <Field label="How are they paying?">
+          <Seg label="Payment method" value={method} onChange={setMethod} items={methods.map(([m, l]) => [m, l])} />
+        </Field>
+        {method === 'cash'
+          ? <Field label="Cash received" htmlFor="sp-c" hint="Optional, to work out the change"><MoneyInput id="sp-c" aria-label="Cash received" value={received} onChange={setReceived} placeholder="What they handed over" /></Field>
+          : <Field label="Transaction ID" htmlFor="sp-ref"><Input id="sp-ref" aria-label="Transaction ID" className="font-mono uppercase tracking-wide" value={ref} onChange={(e) => setRef(e.target.value.toUpperCase())} placeholder="From the customer's message" /></Field>}
+        {method === 'cash' && received && cash >= share && share > 0 && (
+          <div className="flex items-center justify-between rounded-lg border border-green-200 bg-green-50 p-3"><span className="text-sm text-gray-700">Give change</span><span className="text-xl font-bold tabular-nums text-green-700">{formatMoney(cash - share)}</span></div>
+        )}
+        <Footer hint={blocker}>
+          <Btn onClick={close}>{done.length ? 'Done' : 'Cancel'}</Btn>
+          <Btn variant="pay" disabled={!!blocker} onClick={() => void take()}><CheckCircle2 />Take {share > 0 ? formatMoney(share) : 'payment'}</Btn>
+        </Footer>
+      </div>)}
     </Modal>
   );
 }
 
+export function Stepper({ n, max, label, onChange }: { n: number; max: number; label: string; onChange: (n: number) => void }) {
+  return (
+    <div className="flex items-center rounded-full bg-stone-100 p-0.5">
+      <button type="button" aria-label={`One less ${label}`} disabled={n <= 0} onClick={() => onChange(n - 1)} className="flex h-8 w-8 items-center justify-center rounded-full text-stone-600 hover:bg-white hover:shadow-sm disabled:opacity-30"><Minus className="h-3.5 w-3.5" /></button>
+      <span className="w-6 text-center text-sm font-semibold tabular-nums">{n}</span>
+      <button type="button" aria-label={`One more ${label}`} disabled={n >= max} onClick={() => onChange(n + 1)} className="flex h-8 w-8 items-center justify-center rounded-full text-orange-600 hover:bg-white hover:shadow-sm disabled:opacity-30"><Plus className="h-3.5 w-3.5" /></button>
+    </div>
+  );
+}
+
 /** A sent item: add a note, give a discount, or void it. */
-export function LineDialog({ line, order, onClose }: { line: Line; order: Order; onClose: () => void }) {
+export function LineDialog({ line, order, onClose, start = 'note' }: { line: Line; order: Order; onClose: () => void; start?: 'note' | 'discount' | 'void' }) {
   const { me } = useMe();
   const approve = useApproval();
   const toast = useToast();
+  const [tab, setTab] = useState<'note' | 'discount' | 'void'>(start);
   const [note, setNote] = useState(line.note ?? '');
   const [dMode, setDMode] = useState<'percent' | 'amount'>('percent');
   const [dVal, setDVal] = useState('');
   const [dWhy, setDWhy] = useState('');
   const [why, setWhy] = useState('');
   const gross = line.unit_price * line.quantity;
-  const pct = dMode === 'percent' ? Math.min(100, Number(dVal || 0)) : gross ? (num(dVal) / gross) * 100 : 0;
+  const dNum = dMode === 'percent' ? Number(dVal || 0) : num(dVal);
+  const pct = dMode === 'percent' ? Math.min(100, dNum) : gross ? (dNum / gross) * 100 : 0;
+  const dErr = dMode === 'percent' && dNum > 100 ? "Can't be more than 100%" : dMode === 'amount' && dNum > gross ? `Can't be more than ${formatMoney(gross)}` : '';
   const myMax = me?.permissions.includes('discount.any') ? 100 : me?.permissions.includes('discount.small') ? (currentSnapshot()?.staff.find((s) => s.id === me.user.id)?.max_discount_percent ?? 0) : 0;
+  const run = async (close: () => void) => {
+    if (tab === 'note') { await act('line.note', { lineId: line.id, note: note.trim() || null }, me!.user.id); toast('Note saved'); return close(); }
+    if (tab === 'discount') {
+      const a = pct > myMax ? await approve('discount.any', `Give ${Math.round(pct)}% off ${line.name}`) : { ok: true, approvedBy: undefined };
+      if (!a.ok) return;
+      await act('line.discount', dMode === 'percent' ? { lineId: line.id, percent: pct, reason: dWhy || undefined } : { lineId: line.id, amount: dNum, reason: dWhy || undefined }, me!.user.id, a.approvedBy);
+      toast('Discount added'); return close();
+    }
+    const a = await approve('sale.void', `Void ${line.quantity} × ${line.name}`);
+    if (!a.ok) return;
+    await act('line.void', { lineId: line.id, reason: why.trim() }, me!.user.id, a.approvedBy);
+    toast(`${line.name} voided`, 'warn'); close();
+  };
+  const blocker = tab === 'discount' ? (!dNum ? 'Enter the discount' : dErr) : tab === 'void' ? (why.trim().length < 2 ? 'Say why it is being voided' : '') : '';
   return (
-    <Modal title={`${line.quantity} × ${line.name}`} onClose={onClose}>
-      {(close) => (<>
-        <p style={{ margin: 0, fontSize: 14, color: '#6b6878' }}>{formatMoney(gross)}{line.discount ? ` · ${ugx(line.discount)} off` : ''} · {order.table_label ?? order.receipt_no}</p>
-        <label className="lbl" htmlFor="ln-n">Note for the kitchen or bar</label>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <input id="ln-n" className="field" placeholder="e.g. No pepper, well done" value={note} onChange={(e) => setNote(e.target.value)} />
-          <button className="btn-outline" style={{ height: 50 }} onClick={async () => { await act('line.note', { lineId: line.id, note: note.trim() || null }, me!.user.id); toast('Note saved'); close(); }}>Save</button>
-        </div>
-        <p className="lbl">Discount this item</p>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <div style={{ display: 'flex', gap: 4 }}>{(['percent', 'amount'] as const).map((m) => <button key={m} className={dMode === m ? 'chip on' : 'chip'} onClick={() => { setDMode(m); setDVal(''); }}>{m === 'percent' ? '%' : 'UGX'}</button>)}</div>
-          <input aria-label="Discount" className="field num" inputMode="numeric" value={dVal} onChange={(e) => setDVal(dMode === 'percent' ? e.target.value.replace(/[^\d.]/g, '').slice(0, 5) : amountInput(e.target.value))} placeholder={dMode === 'percent' ? 'e.g. 10' : 'e.g. 2,000'} />
-        </div>
-        <input aria-label="Why" className="field" style={{ marginTop: 8 }} placeholder="Why (optional)" value={dWhy} onChange={(e) => setDWhy(e.target.value)} />
-        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          <button className="btn-outline" style={{ flex: 1 }} disabled={!dVal} onClick={async () => {
-            const a = pct > myMax ? await approve('discount.any', `Give ${Math.round(pct)}% off ${line.name}`) : { ok: true };
-            if (!a.ok) return;
-            await act('line.discount', dMode === 'percent' ? { lineId: line.id, percent: pct, reason: dWhy || undefined } : { lineId: line.id, amount: num(dVal), reason: dWhy || undefined }, me!.user.id, a.approvedBy);
-            toast('Discount added'); close();
-          }}>Give discount</button>
-          {!!line.discount && <button className="btn-outline" onClick={async () => { await act('line.discount', { lineId: line.id, amount: 0 }, me!.user.id); toast('Discount removed'); close(); }}>Remove discount</button>}
-        </div>
-        <p className="lbl">Void this item</p>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <input aria-label="Reason for voiding" className="field" placeholder="Why? e.g. Ordered twice" value={why} onChange={(e) => setWhy(e.target.value)} />
-          <button className="btn-outline" style={{ height: 50, color: '#b91c1c' }} disabled={why.trim().length < 2} onClick={async () => {
-            const a = await approve('sale.void', `Void ${line.quantity} × ${line.name}`);
-            if (!a.ok) return;
-            await act('line.void', { lineId: line.id, reason: why.trim() }, me!.user.id, a.approvedBy);
-            toast(`${line.name} voided`); close();
-          }}>Void</button>
-        </div>
-      </>)}
+    <Modal title={`${line.quantity} × ${line.name}`} sub={<>{formatMoney(gross)}{line.discount ? <span className="text-green-700"> · {ugx(line.discount)} off</span> : ''} · {order.table_label ?? order.receipt_no}</>} onClose={onClose}>
+      {(close) => (<div className="space-y-4">
+        <Seg label="What to do" value={tab} onChange={setTab} items={[['note', 'Note'], ['discount', 'Discount'], ['void', 'Void']]} />
+        {tab === 'note' && <Field label="Note for the kitchen or bar" htmlFor="ln-n"><Input id="ln-n" autoFocus placeholder="e.g. No pepper, well done" value={note} onChange={(e) => setNote(e.target.value)} /></Field>}
+        {tab === 'discount' && (
+          <div className="space-y-2 rounded-lg border border-orange-200 bg-white p-3">
+            <div className="flex items-center gap-2">
+              <Seg label="Discount type" className="flex-1" value={dMode} onChange={(v) => { setDMode(v); setDVal(''); }} items={[['percent', '%'], ['amount', 'UGX']]} />
+              {dMode === 'percent'
+                ? <Input aria-label="Discount" className="h-8 w-24" inputMode="decimal" placeholder="%" value={dVal} onChange={(e) => setDVal(e.target.value.replace(/[^\d.]/g, '').slice(0, 5))} />
+                : <MoneyInput aria-label="Discount" className="h-8 w-28" placeholder="Amount" value={dVal} onChange={setDVal} />}
+            </div>
+            {dErr && <p className="text-xs text-red-600">{dErr}</p>}
+            {!dErr && pct > myMax && <p className="text-xs text-amber-700">More than you can give alone. A manager will confirm with their PIN.</p>}
+            <Input aria-label="Why" placeholder="Reason (optional), e.g. flat beer, wrong order" value={dWhy} onChange={(e) => setDWhy(e.target.value)} />
+            {!!line.discount && <button type="button" className="text-xs font-medium text-red-600 hover:underline" onClick={async () => { await act('line.discount', { lineId: line.id, amount: 0 }, me!.user.id); toast('Discount removed'); close(); }}>Remove the current discount</button>}
+          </div>
+        )}
+        {tab === 'void' && (<>
+          <Notice tone="red">The item comes off the bill and goes back into stock. A manager confirms if you can't void.</Notice>
+          <Field label="Reason for voiding" htmlFor="ln-v"><Input id="ln-v" aria-label="Reason for voiding" autoFocus placeholder="e.g. Ordered twice" value={why} onChange={(e) => setWhy(e.target.value)} /></Field>
+        </>)}
+        <Footer hint={blocker}>
+          <Btn onClick={close}>Cancel</Btn>
+          <Btn variant={tab === 'void' ? 'danger' : 'primary'} disabled={!!blocker} onClick={() => void run(close)}>
+            {tab === 'note' ? 'Save note' : tab === 'discount' ? 'Apply discount' : 'Void item'}
+          </Btn>
+        </Footer>
+      </div>)}
     </Modal>
   );
 }
 
-/** An item not on the menu (Bampadde's "Add Custom Item"). */
+/** An item not on the menu. */
 export function CustomItemDialog({ onAdd, onClose }: { onAdd: (c: { name: string; unitPrice: number; quantity: number; station: string }) => void; onClose: () => void }) {
   const [f, setF] = useState({ name: '', price: '', qty: '1', station: 'none' });
-  const submit = (e: FormEvent, close: () => void) => { e.preventDefault(); if (!f.name.trim() || num(f.price) <= 0) return; onAdd({ name: f.name.trim(), unitPrice: num(f.price), quantity: Math.max(1, Number(f.qty) || 1), station: f.station }); close(); };
+  const ok = !!f.name.trim() && num(f.price) > 0;
+  const submit = (e: FormEvent, close: () => void) => { e.preventDefault(); if (!ok) return; onAdd({ name: f.name.trim(), unitPrice: num(f.price), quantity: Math.max(1, Number(f.qty) || 1), station: f.station }); close(); };
   return (
-    <Modal title="Custom item" onClose={onClose} width={440}>
+    <Modal title="Add a custom charge" tone="orange" icon={<Tag />} sub="For something not on the menu: corkage, service, a cake. It's recorded in the activity log." onClose={onClose} width={440}>
       {(close) => (
-        <form onSubmit={(e) => submit(e, close)}>
-          <p style={{ margin: 0, fontSize: 14, color: '#6b6878' }}>For something not on the menu. It's recorded in the activity log.</p>
-          <label className="lbl" htmlFor="ci-n">What is it?</label><input id="ci-n" className="field" placeholder="e.g. Corkage, Birthday cake" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus />
-          <div style={{ display: 'flex', gap: 10 }}>
-            <div style={{ flex: 2 }}><label className="lbl" htmlFor="ci-p">Price each (UGX)</label><input id="ci-p" className="field num" inputMode="numeric" value={f.price} onChange={(e) => setF({ ...f, price: amountInput(e.target.value) })} /></div>
-            <div style={{ flex: 1 }}><label className="lbl" htmlFor="ci-q">How many</label><input id="ci-q" className="field num" inputMode="numeric" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value.replace(/\D/g, '') })} /></div>
+        <form onSubmit={(e) => submit(e, close)} className="space-y-4">
+          <Field label="What is it?" htmlFor="ci-n"><Input id="ci-n" placeholder="e.g. Corkage" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus /></Field>
+          <div className="flex gap-3">
+            <Field className="flex-[2]" label="Price each (UGX)" htmlFor="ci-p"><MoneyInput id="ci-p" value={f.price} onChange={(v) => setF({ ...f, price: v })} placeholder="0" /></Field>
+            <Field className="flex-1" label="How many" htmlFor="ci-q"><Input id="ci-q" inputMode="numeric" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value.replace(/\D/g, '') })} /></Field>
           </div>
-          <p className="lbl">Send a ticket to</p>
-          <div style={{ display: 'flex', gap: 6 }}>{[['none', 'Nobody'], ['bar', 'Bar'], ['kitchen', 'Kitchen'], ['grill', 'Grill']].map(([v, l]) => <button type="button" key={v} className={f.station === v ? 'chip on' : 'chip'} onClick={() => setF({ ...f, station: v! })}>{l}</button>)}</div>
-          <button className="btn-ink" style={{ marginTop: 18 }} disabled={!f.name.trim() || num(f.price) <= 0}>Add {f.price && `· ${formatMoney(num(f.price) * Math.max(1, Number(f.qty) || 1))}`}</button>
+          <Field label="Send a ticket to"><Seg label="Send a ticket to" value={f.station} onChange={(v) => setF({ ...f, station: v })} items={[['none', 'Nobody'], ['bar', 'Bar'], ['kitchen', 'Kitchen'], ['grill', 'Grill']]} /></Field>
+          <Footer hint={!ok ? 'Enter a name and a price' : undefined}>
+            <Btn onClick={close}>Cancel</Btn>
+            <Btn type="submit" variant="primary" disabled={!ok}>Add{ok ? ` · ${formatMoney(num(f.price) * Math.max(1, Number(f.qty) || 1))}` : ''}</Btn>
+          </Footer>
         </form>
       )}
     </Modal>
@@ -248,28 +292,32 @@ export function CloseBillDialog({ order, kind, onClose, onDone }: { order: Order
   const toast = useToast();
   const [why, setWhy] = useState('');
   const left = order.total - (order.paid ?? 0);
+  const partPaid = kind === 'cancel' && (order.paid ?? 0) > 0;
+  const blocker = partPaid ? 'Part of this bill is paid' : why.trim().length < 2 ? 'Give a reason' : '';
   return (
-    <Modal title={kind === 'cancel' ? 'Cancel this order?' : 'Walked out without paying?'} onClose={onClose} width={460}>
-      {(close) => (<>
-        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#55526a' }}>
+    <Modal title={kind === 'cancel' ? 'Cancel this order?' : 'Walked out without paying?'} tone="red" icon={kind === 'cancel' ? <XCircle /> : <Footprints />}
+      sub={`${order.table_label ?? order.receipt_no} · ${order.waiter}`} onClose={onClose} width={460}>
+      {(close) => (<div className="space-y-4">
+        <Notice tone={kind === 'cancel' ? 'red' : 'amber'}>
           {kind === 'cancel'
-            ? <>All items on {order.table_label ?? order.receipt_no} are cancelled and go back into stock.</>
-            : <>{order.table_label ?? order.receipt_no} is closed with <strong className="num">{formatMoney(left)}</strong> unpaid. It shows on End of Day and in Reports as a walk-out.</>}
-        </p>
-        {kind === 'cancel' && (order.paid ?? 0) > 0 && <div className="err">Part of this bill is paid. Take the rest, or mark it as a walk-out.</div>}
-        <label className="lbl" htmlFor="cb-w">{kind === 'cancel' ? 'Reason for cancelling' : 'What happened?'}</label>
-        <input id="cb-w" className="field" value={why} onChange={(e) => setWhy(e.target.value)} placeholder={kind === 'cancel' ? 'e.g. Customer changed their mind' : 'e.g. Left while we were busy'} autoFocus />
-        <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
-          <button className="btn-outline" style={{ flex: 1, height: 50 }} onClick={close}>Keep it</button>
-          <button className="btn-ink" style={{ flex: 2, background: '#b91c1c' }} disabled={why.trim().length < 2 || (kind === 'cancel' && (order.paid ?? 0) > 0)} onClick={async () => {
+            ? <>Everything on this bill is cancelled and goes back into stock.</>
+            : <>The bill is closed with <strong className="tabular-nums">{formatMoney(left)}</strong> unpaid. It shows on End of Day and in Reports as a walk-out.</>}
+        </Notice>
+        {partPaid && <Notice tone="amber">Part of this bill is paid. Take the rest, or mark it as a walk-out.</Notice>}
+        <Field label={kind === 'cancel' ? 'Reason for cancelling' : 'What happened?'} htmlFor="cb-w">
+          <Input id="cb-w" value={why} onChange={(e) => setWhy(e.target.value)} placeholder={kind === 'cancel' ? 'e.g. Customer changed their mind' : 'e.g. Left while we were busy'} autoFocus />
+        </Field>
+        <Footer hint={blocker}>
+          <Btn onClick={close}>Keep it</Btn>
+          <Btn variant="danger" disabled={!!blocker} onClick={async () => {
             const a = await approve('sale.void', kind === 'cancel' ? `Cancel ${order.table_label ?? order.receipt_no}` : `Mark ${order.table_label ?? order.receipt_no} as a walk-out`);
             if (!a.ok) return;
             await act(kind === 'cancel' ? 'order.void' : 'order.walkout', { orderId: order.id, reason: why.trim() }, me!.user.id, a.approvedBy);
             toast(kind === 'cancel' ? 'Order cancelled' : 'Walk-out recorded', 'warn');
             close(); onDone();
-          }}>{kind === 'cancel' ? 'Cancel order' : 'Confirm walk-out'}</button>
-        </div>
-      </>)}
+          }}>{kind === 'cancel' ? 'Cancel order' : 'Record walk-out'}</Btn>
+        </Footer>
+      </div>)}
     </Modal>
   );
 }

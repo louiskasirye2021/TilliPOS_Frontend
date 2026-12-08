@@ -4,6 +4,8 @@ import { api } from '../lib/api';
 import { can, useMe } from '../lib/me';
 import { Card, PageHero } from '../components/AppShell';
 import { Icon } from '../components/Icon';
+import { Modal } from '../components/ui';
+import { Btn, Footer } from '../components/form';
 
 interface Cat { id: string; name: string; station: string }
 interface Item { id: string; category_id: string; name: string; price: number; base_price: number; cost: number | null; track_stock: boolean; unit: string; reorder_level: number | null; stock: number; active: boolean; vat_exempt: boolean }
@@ -19,20 +21,6 @@ function status(i: Item): [string, string, string] {
   return ['In stock', '#dcfce7', '#15803d'];
 }
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label={title} style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 16 }}>
-      <div onClick={onClose} className="modal-backdrop" style={{ position: 'absolute', inset: 0, background: 'rgba(22,20,31,.38)', backdropFilter: 'blur(2px)' }} />
-      <div className="glass-strong modal-panel" style={{ position: 'relative', width: '100%', maxWidth: 520, maxHeight: '90dvh', overflow: 'auto', borderRadius: 24, padding: 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-          <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>{title}</h3>
-          <button onClick={onClose} aria-label="Close" style={{ border: 'none', background: 'none' }}><Icon name="x" size={20} /></button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
 
 export function Inventory() {
   const { me } = useMe();
@@ -107,14 +95,14 @@ function CategoryForm({ onDone, onClose }: { onDone: () => void; onClose: () => 
   const [name, setName] = useState(''); const [station, setStation] = useState('none'); const [err, setErr] = useState<string | null>(null);
   const save = async (e: FormEvent) => { e.preventDefault(); try { await api('/categories', { body: { name, station } }); onDone(); } catch (e) { setErr((e as Error).message); } };
   return (
-    <Modal title="New category" onClose={onClose}>
-      <form onSubmit={save}>
+    <Modal title="New category" tone="orange" sub="Items are grouped by category on the till." onClose={onClose}>
+      {(close) => (<form onSubmit={save}>
         <label className="lbl" htmlFor="c-name">Name</label><input id="c-name" className="field" placeholder="e.g. Beer" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
         <label className="lbl" htmlFor="c-st">Send orders to</label>
         <select id="c-st" className="field" value={station} onChange={(e) => setStation(e.target.value)}>{STATIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         {err && <div className="err">{err}</div>}
-        <button className="btn-ink" style={{ marginTop: 20 }}>Save</button>
-      </form>
+        <Footer><Btn onClick={close}>Cancel</Btn><Btn type="submit" variant="primary" disabled={!name.trim()}>Save category</Btn></Footer>
+      </form>)}
     </Modal>
   );
 }
@@ -135,8 +123,8 @@ function ItemForm({ cats, item, onDone, onClose }: { cats: Cat[]; item?: Item; o
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   return (
-    <Modal title={item ? `Edit ${item.name}` : 'Add item'} onClose={onClose}>
-      <form onSubmit={save}>
+    <Modal title={item ? `Edit ${item.name}` : 'Add item'} tone="orange" sub={item ? 'Changes show on every till straight away.' : 'It shows on the till as soon as you save.'} onClose={onClose} width={560}>
+      {(close) => (<form onSubmit={save}>
         <label className="lbl" htmlFor="i-name">Name</label><input id="i-name" className="field" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required autoFocus={!item} />
         <label className="lbl" htmlFor="i-cat">Category</label>
         <select id="i-cat" className="field" value={f.categoryId} onChange={(e) => setF({ ...f, categoryId: e.target.value })}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
@@ -145,7 +133,7 @@ function ItemForm({ cats, item, onDone, onClose }: { cats: Cat[]; item?: Item; o
           <div style={{ flex: 1 }}><label className="lbl" htmlFor="i-cost">Cost (optional)</label><input id="i-cost" className="field num" inputMode="numeric" value={f.cost} onChange={(e) => setF({ ...f, cost: fmt(e.target.value) })} /></div>
         </div>
         <label style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 16, fontSize: 14, fontWeight: 600 }}>
-          <input type="checkbox" checked={f.trackStock} onChange={(e) => setF({ ...f, trackStock: e.target.checked })} style={{ width: 18, height: 18, accentColor: '#16141f' }} />Count stock for this item
+          <input type="checkbox" checked={f.trackStock} onChange={(e) => setF({ ...f, trackStock: e.target.checked })} style={{ width: 18, height: 18, accentColor: '#ea580c' }} />Count stock for this item
         </label>
         {f.trackStock && <div style={{ display: 'flex', gap: 10 }}>
           <div style={{ flex: 1 }}><label className="lbl" htmlFor="i-unit">Unit</label><input id="i-unit" className="field" placeholder="bottle, tot, pc" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} /></div>
@@ -153,11 +141,14 @@ function ItemForm({ cats, item, onDone, onClose }: { cats: Cat[]; item?: Item; o
           {!item && <div style={{ flex: 1 }}><label className="lbl" htmlFor="i-open">In stock now</label><input id="i-open" className="field num" inputMode="decimal" value={f.opening} onChange={(e) => setF({ ...f, opening: e.target.value.replace(/[^\d.]/g, '') })} /></div>}
         </div>}
         {item && <label style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12, fontSize: 14, fontWeight: 600 }}>
-          <input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} style={{ width: 18, height: 18, accentColor: '#16141f' }} />Show on the till
+          <input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} style={{ width: 18, height: 18, accentColor: '#ea580c' }} />Show on the till
         </label>}
         {err && <div className="err">{err}</div>}
-        <button className="btn-ink" style={{ marginTop: 20 }} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-      </form>
+        <Footer hint={!f.name.trim() ? 'Enter a name' : !f.price ? 'Enter a price' : undefined}>
+          <Btn onClick={close}>Cancel</Btn>
+          <Btn type="submit" variant="primary" disabled={busy || !f.name.trim() || !f.price}>{busy ? 'Saving…' : item ? 'Save changes' : 'Add item'}</Btn>
+        </Footer>
+      </form>)}
     </Modal>
   );
 }
@@ -170,17 +161,19 @@ function StockForm({ branchId, item, move, onDone, onClose }: { branchId: string
     catch (e) { setErr((e as Error).message); }
   };
   return (
-    <Modal title={`${move === 'received' ? 'Restock' : 'Damaged'}: ${item.name}`} onClose={onClose}>
-      <p style={{ margin: '4px 0 0', fontSize: 14, color: '#6b6878' }}>{item.stock} {item.unit} in stock now.</p>
-      <form onSubmit={save}>
+    <Modal title={`${move === 'received' ? 'Restock' : 'Record damaged'}: ${item.name}`} tone={move === 'received' ? 'orange' : 'red'} sub={`${item.stock} ${item.unit} in stock now`} onClose={onClose}>
+      {(close) => (<form onSubmit={save}>
         <label className="lbl" htmlFor="s-qty">{move === 'received' ? 'How many came in?' : 'How many are damaged?'}</label>
         <input id="s-qty" className="field num" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value.replace(/[^\d.]/g, ''))} required autoFocus />
         {move === 'received' && <><label className="lbl" htmlFor="s-cost">Cost each (UGX)</label><input id="s-cost" className="field num" inputMode="numeric" value={cost} onChange={(e) => setCost(e.target.value.replace(/[^\d]/g, '') ? num(e.target.value).toLocaleString('en-US') : '')} /></>}
         <label className="lbl" htmlFor="s-why">{move === 'received' ? 'Note (optional)' : 'What happened?'}</label>
         <input id="s-why" className="field" placeholder={move === 'received' ? 'Supplier, invoice number…' : 'Broken in the crate'} value={reason} onChange={(e) => setReason(e.target.value)} required={move !== 'received'} />
         {err && <div className="err">{err}</div>}
-        <button className="btn-ink" style={{ marginTop: 20 }}>Save</button>
-      </form>
+        <Footer hint={!qty ? (move === 'received' ? 'Enter how many came in' : 'Enter how many') : undefined}>
+          <Btn onClick={close}>Cancel</Btn>
+          <Btn type="submit" variant={move === 'received' ? 'primary' : 'danger'} disabled={!qty}>{move === 'received' ? `Add ${qty || ''} to stock` : `Take ${qty || ''} off stock`}</Btn>
+        </Footer>
+      </form>)}
     </Modal>
   );
 }
