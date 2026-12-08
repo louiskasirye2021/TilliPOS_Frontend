@@ -95,3 +95,82 @@ a:hover { color: #c2410c; }
 @keyframes shimmer { 0% { background-position: 180% 0; } 100% { background-position: -80% 0; } }
 @media (prefers-reduced-motion: reduce) { .ambient::before, .page-hero, .animate-rise, .skeleton { animation: none !important; } }
 @media (prefers-reduced-transparency: reduce) { .glass, .glass-strong { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* ================= Motion: transitions and animations =================
+   One curve (--ease-spatial) and three speeds, as in the original theme.
+   Everything below switches off under "reduce motion". */
+
+/* Pages: each new page lifts in softly. */
+.page-enter { animation: page-in 320ms var(--ease-spatial) both; }
+@keyframes page-in { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: none; } }
+.page-swap { animation: fade-in 260ms var(--ease-spatial) both; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Cards and rows arrive one after another (set --i on each). */
+.rise { animation: rise-in var(--dur-slow) var(--ease-spatial) both; animation-delay: calc(var(--i, 0) * 45ms); }
+.stagger > * { animation: rise-in 300ms var(--ease-spatial) both; animation-delay: calc(var(--i, 0) * 28ms); }
+
+/* Dialogs: the room dims, the panel lifts and grows slightly; leaving plays it backwards. */
+.modal-backdrop { animation: fade-in 200ms ease-out both; }
+.modal-panel { animation: panel-in 260ms var(--ease-spatial) both; }
+.modal.leaving .modal-backdrop { animation: fade-out 180ms ease-in both; }
+.modal.leaving .modal-panel { animation: panel-out 180ms ease-in both; }
+@keyframes panel-in { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes panel-out { to { opacity: 0; transform: translate3d(0, 8px, 0) scale(.98); } }
+@keyframes fade-out { to { opacity: 0; } }
+@media (max-width: 640px) {
+  /* On phones dialogs rise from the bottom like a sheet. */
+  .modal { align-items: end !important; padding: 0 !important; }
+  .modal-panel { border-radius: 24px 24px 0 0 !important; max-height: 88dvh !important; animation-name: sheet-in; }
+  .modal.leaving .modal-panel { animation-name: sheet-out; }
+}
+@keyframes sheet-in { from { transform: translate3d(0, 100%, 0); } to { transform: none; } }
+@keyframes sheet-out { to { transform: translate3d(0, 100%, 0); } }
+
+/* Tabs: the dark marker slides between options. */
+.tab-mark { transition: transform 280ms var(--ease-spatial), width 280ms var(--ease-spatial), opacity 150ms; }
+
+/* Toasts slide in from the right and out again. */
+.toast { animation: toast-in 320ms var(--ease-spatial) both; }
+.toast.leaving { animation: toast-out 260ms ease-in both; }
+@keyframes toast-in { from { opacity: 0; transform: translate3d(24px, 0, 0) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes toast-out { to { opacity: 0; transform: translate3d(24px, 0, 0); } }
+
+/* Buttons and tiles give a little under the finger. */
+button { transition: transform var(--dur-fast) var(--ease-spatial), background-color var(--dur-fast), box-shadow var(--dur-fast), color var(--dur-fast), opacity var(--dur-fast); }
+button:not(:disabled):active { transform: scale(.97); }
+.glass { transition: box-shadow var(--dur) var(--ease-spatial), transform var(--dur) var(--ease-spatial); }
+button.glass:not(:disabled):hover, a.glass:hover { box-shadow: var(--highlight), 0 0 0 1px var(--glass-edge), var(--depth-2); transform: translateY(-1px); }
+.row-hover { transition: background-color var(--dur-fast); }
+.row-hover:hover { background: rgba(242,100,25,.05); }
+
+/* Sidebar: the orange marker grows in on the active link. */
+.nav-a.on::before { animation: mark-in 260ms var(--ease-spatial) both; }
+@keyframes mark-in { from { transform: scaleY(.2); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Chart bars grow up from the base. */
+.bar { transform-origin: bottom; animation: bar-in 600ms var(--ease-spatial) both; animation-delay: calc(var(--i, 0) * 30ms); }
+@keyframes bar-in { from { transform: scaleY(0); } to { transform: none; } }
+
+/* Kitchen tickets and order badges. */
+.ticket { transition: border-color var(--dur), box-shadow var(--dur); }
+.bump { animation: bump 260ms var(--ease-spatial); }
+@keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
+.line-in { animation: line-in 240ms var(--ease-spatial) both; }
+@keyframes line-in { from { opacity: 0; transform: translate3d(8px, 0, 0); } to { opacity: 1; transform: none; } }
+
+/* Small shared controls. */
+.btn-outline { height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid rgba(22,20,31,.14); background: #fff; font-size: 14px; font-weight: 700; color: var(--ink); }
+.chip { height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(22,20,31,.1); background: #fff; font-size: 13px; font-weight: 600; color: var(--ink); }
+.chip.on { border: 1.5px solid var(--ink); background: var(--ink); color: #fff; }
+.icon-btn { width: 36px; height: 36px; border-radius: 10px; border: none; background: transparent; display: grid; place-items: center; }
+.icon-btn:hover { background: rgba(22,20,31,.06); }
+.qty-btn { width: 32px; height: 32px; border-radius: 10px; border: 1px solid rgba(22,20,31,.1); background: #fff; font-size: 18px; }
+.md-only { display: none; }
+@media (min-width: 768px) { .md-only { display: block; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter, .page-swap, .rise, .stagger > *, .modal-backdrop, .modal-panel, .toast, .nav-a.on::before, .bar, .bump, .line-in { animation: none !important; }
+  .tab-mark, button, .glass { transition: none !important; }
+  button:active { transform: none !important; }
+}

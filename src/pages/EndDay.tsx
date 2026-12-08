@@ -11,6 +11,7 @@ export interface DaySummary {
   orders: { closed: number; open: number; voided: number; openValue: number };
   sales: number; discounts: number; expectedCash: number; difference: number | null;
   byMethod: Record<string, number>;
+  creditRepaid?: Record<string, number>; refunds?: Record<string, number>; refundTotal?: number;
   byStaff: { name: string; cash: number; momo: number; other: number }[];
   openBills: { receiptNo: string; table: string | null; total: number }[];
   tills: { name: string; lastSyncAt: string | null; pending: number }[];
@@ -75,6 +76,8 @@ export function EndDay() {
         <Step n={2} title="Count the cash" />
         <Row label="Starting float" value={s.day.startingFloat.toLocaleString('en-US')} />
         <Row label="+ Cash sales" value={(s.byMethod.cash ?? 0).toLocaleString('en-US')} />
+        {(s.creditRepaid?.cash ?? 0) > 0 && <Row label="+ Credit paid back in cash" value={(s.creditRepaid!.cash!).toLocaleString('en-US')} />}
+        {(s.refunds?.cash ?? 0) > 0 && <Row label="− Cash refunds" value={(s.refunds!.cash!).toLocaleString('en-US')} />}
         <Row strong label="Expected in drawer" value={formatMoney(s.expectedCash)} />
         <label className="lbl" htmlFor="counted">Cash counted <span style={{ color: '#c2410c' }}>*</span></label>
         <input id="counted" className="field num" inputMode="numeric" value={counted} onChange={(e) => setCounted(e.target.value.replace(/[^\d]/g, '') ? Number(e.target.value.replace(/[^\d]/g, '')).toLocaleString('en-US') : '')} />
@@ -89,6 +92,8 @@ export function EndDay() {
         <Row strong label="Mobile Money total" value={formatMoney(momo)} />
         {(s.byMethod.card ?? 0) + (s.byMethod.bank ?? 0) > 0 && <Row label="Card and bank" value={((s.byMethod.card ?? 0) + (s.byMethod.bank ?? 0)).toLocaleString('en-US')} />}
         {(s.byMethod.credit ?? 0) > 0 && <Row label="On credit" value={(s.byMethod.credit ?? 0).toLocaleString('en-US')} />}
+        {((s.creditRepaid?.mtn ?? 0) + (s.creditRepaid?.airtel ?? 0)) > 0 && <Row label="Credit paid back by MoMo" value={((s.creditRepaid!.mtn ?? 0) + (s.creditRepaid!.airtel ?? 0)).toLocaleString('en-US')} />}
+        {(s.refundTotal ?? 0) > (s.refunds?.cash ?? 0) && <Row label="Refunds not in cash" value={((s.refundTotal ?? 0) - (s.refunds?.cash ?? 0)).toLocaleString('en-US')} />}
         {s.openBills.length > 0 && <div style={{ marginTop: 10, padding: 12, borderRadius: 14, background: '#fff7ed', fontSize: 14 }}>
           <strong>{s.openBills.length} {s.openBills.length === 1 ? 'table' : 'tables'} still open</strong> ({s.openBills.map((b) => b.table ?? b.receiptNo).join(', ')}) · <span className="num">{formatMoney(s.orders.openValue)}</span>. They move to the next day if you end now.</div>}
       </section>

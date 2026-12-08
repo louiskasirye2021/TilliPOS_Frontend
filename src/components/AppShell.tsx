@@ -149,8 +149,8 @@ export function AppShell() {
       )}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <TopBar onMenu={() => setDrawer(true)} />
-        <main id="app-main" style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <Outlet />
+        <main id="app-main" style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+          <div key={loc.pathname} className="page-enter" style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: '100%' }}><Outlet /></div>
         </main>
       </div>
     </div>
@@ -168,7 +168,7 @@ export function PageHero({ title, sub, children }: { title: string; sub?: ReactN
 
 export function Card({ title, children, right }: { title?: string; children: ReactNode; right?: ReactNode }) {
   return (
-    <section className="glass animate-rise" style={{ borderRadius: 20, padding: 20 }}>
+    <section className="glass" style={{ borderRadius: 20, padding: 20 }}>
       {(title || right) && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
           {title && <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, letterSpacing: '-0.015em' }}>{title}</h3>}

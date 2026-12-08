@@ -16,6 +16,11 @@ import { Inventory } from './pages/Inventory';
 import { EndDay } from './pages/EndDay';
 import { Landing } from './pages/Landing';
 import { Setup } from './pages/Setup';
+import { Kitchen } from './pages/Kitchen';
+import { Sales } from './pages/Sales';
+import { Credit } from './pages/Credit';
+import { Reports } from './pages/Reports';
+import { ToastProvider } from './components/ui';
 
 function Loading() {
   return <div className="ambient" style={{ display: 'grid', placeItems: 'center' }}><div className="skeleton" style={{ width: 220, height: 14 }} /></div>;
@@ -50,11 +55,12 @@ function Home() {
   return <Navigate to={me.permissions.includes('reports.view') ? '/app' : '/app/myday'} replace />;
 }
 
-const BUILT: Record<string, ReactNode> = { '/app': <Dashboard />, '/app/myday': <MyDay />, '/app/pos': <Pos />, '/app/waiting': <WaitingList />, '/app/menu': <Inventory />, '/app/staff': <StaffPage />, '/app/admin': <Admin />, '/app/billing': <Billing /> };
+const BUILT: Record<string, ReactNode> = { '/app': <Dashboard />, '/app/myday': <MyDay />, '/app/pos': <Pos />, '/app/waiting': <WaitingList />, '/app/menu': <Inventory />, '/app/staff': <StaffPage />, '/app/admin': <Admin />, '/app/billing': <Billing />, '/app/kitchen': <Kitchen />, '/app/sales': <Sales />, '/app/credit': <Credit />, '/app/reports': <Reports /> };
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
+      <ToastProvider>
       <MeProvider>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -75,6 +81,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </MeProvider>
+      </ToastProvider>
     </BrowserRouter>
   </StrictMode>,
 );

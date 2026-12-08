@@ -71,8 +71,8 @@ export interface Me {
   branchId: string | null;
   deviceId: string | null;
   user: { id: string; name: string; phone: string | null };
-  business: { id: string; name: string; kind: string; country: string; currency: string; time_zone: string; vat_registered: boolean; status: string };
-  branches: { id: string; name: string; table_scheme: string; day_cutoff_hour: number; receipt_prefix: string }[];
+  business: { id: string; name: string; kind: string; country: string; currency: string; time_zone: string; vat_registered: boolean; status: string; tin?: string | null };
+  branches: { id: string; name: string; table_scheme: string; day_cutoff_hour: number; receipt_prefix: string; address?: string | null; phone?: string | null }[];
   subscription: { plan_code: string; plan_name: string; status: string; cycle: string; trial_ends_at: string | null; current_period_end: string | null };
 }
 

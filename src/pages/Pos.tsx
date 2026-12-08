@@ -6,6 +6,7 @@ import { can, useMe } from '../lib/me';
 import { act, currentSnapshot as tillSnap, nextReceiptNo, previewTotal, sync, useTill, useTillSync, type Order, type Product, type Table } from '../lib/till';
 import { Card, PageHero } from '../components/AppShell';
 import { Icon } from '../components/Icon';
+import { useToast } from '../components/ui';
 import { PrintPortal, ReceiptPaper, receiptFrom, recentReceipts, saveReceipt, type ReceiptData } from '../components/Receipt';
 
 const ugx = (n: number) => formatMoney(n).replace('UGX ', '');
@@ -63,9 +64,9 @@ function TablePicker({ tables, orders, onPick, onClose }: { tables: Table[]; ord
   const busy = new Set(orders.map((o) => o.table_id));
   const areas = [...new Set(tables.map((t) => t.area ?? ''))];
   return (
-    <div role="dialog" aria-modal="true" aria-label="Choose a table" style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 16 }}>
-      <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(22,20,31,.35)' }} />
-      <div className="glass-strong animate-rise" style={{ position: 'relative', width: '100%', maxWidth: 640, maxHeight: '85dvh', overflow: 'auto', borderRadius: 24, padding: 22 }}>
+    <div className="modal" role="dialog" aria-modal="true" aria-label="Choose a table" style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 16 }}>
+      <div onClick={onClose} className="modal-backdrop" style={{ position: 'absolute', inset: 0, background: 'rgba(22,20,31,.38)', backdropFilter: 'blur(2px)' }} />
+      <div className="glass-strong modal-panel" style={{ position: 'relative', width: '100%', maxWidth: 640, maxHeight: '85dvh', overflow: 'auto', borderRadius: 24, padding: 22 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Which table?</h3>
           <button onClick={onClose} aria-label="Close" style={{ border: 'none', background: 'none' }}><Icon name="x" size={20} /></button>
@@ -128,9 +129,9 @@ function PaySheet({ order, onClose, userId }: { order: Order; onClose: (receipt:
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Pay" style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 16 }}>
-      <div onClick={() => onClose(null)} style={{ position: 'absolute', inset: 0, background: 'rgba(22,20,31,.35)' }} />
-      <div className="glass-strong animate-rise" style={{ position: 'relative', width: '100%', maxWidth: 520, maxHeight: '90dvh', overflow: 'auto', borderRadius: 24, padding: 24 }}>
+    <div className="modal" role="dialog" aria-modal="true" aria-label="Pay" style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 16 }}>
+      <div onClick={() => onClose(null)} className="modal-backdrop" style={{ position: 'absolute', inset: 0, background: 'rgba(22,20,31,.38)', backdropFilter: 'blur(2px)' }} />
+      <div className="glass-strong modal-panel" style={{ position: 'relative', width: '100%', maxWidth: 520, maxHeight: '90dvh', overflow: 'auto', borderRadius: 24, padding: 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <div><p style={{ margin: 0, fontSize: 13, color: '#6b6878' }}>{order.table_label ?? 'No table'} · {order.receipt_no}</p>
             <p className="num" style={{ margin: '2px 0 0', fontSize: 34, fontWeight: 800, letterSpacing: '-0.03em' }}>{formatMoney(due)}</p></div>
@@ -186,7 +187,8 @@ export function Pos() {
   const [target, setTarget] = useState<{ orderId?: string; tableId: string | null; label: string } | null>(null);
   const [picking, setPicking] = useState(false);
   const [paying, setPaying] = useState<string | null>(null);
-  const [flash, setFlash] = useState<string | null>(null);
+  const toast = useToast();
+  const setFlash = (m: string | null) => { if (m) toast(m); };
   const [showReceipt, setShowReceipt] = useState<ReceiptData | null>(null);
   const [printing, setPrinting] = useState<ReceiptData | null>(null);
   const [history, setHistory] = useState<ReceiptData[] | null>(null);
@@ -198,7 +200,6 @@ export function Pos() {
     const o = id && snap?.orders.find((x) => x.id === id);
     if (o) { setTarget({ orderId: o.id, tableId: o.table_id, label: o.table_label ?? o.receipt_no }); setParams({}, { replace: true }); }
   }, [params, snap, setParams]);
-  useEffect(() => { if (flash) { const x = setTimeout(() => setFlash(null), 2500); return () => clearTimeout(x); } }, [flash]);
 
   if (!device) return <NeedsTill />;
   if (!snap) return (<><PageHero title="Point of Sale" sub="Loading the till…"><SyncPill /></PageHero><Card><div className="skeleton" style={{ height: 200 }} /></Card></>);
@@ -241,7 +242,6 @@ export function Pos() {
       <button className="btn-ghost-dark" onClick={async () => setHistory(await recentReceipts())}>Receipts</button>
       <Link to="/app/waiting" className="btn-ghost-dark" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Open tables · {snap.orders.length}</Link>
     </PageHero>
-    {flash && <div className="glass animate-rise" role="status" style={{ borderRadius: 14, padding: '10px 14px', fontSize: 14, fontWeight: 600, color: '#15803d' }}>{flash}</div>}
     {t.notes.length > 0 && <div className="glass" style={{ borderRadius: 14, padding: '10px 14px', fontSize: 13, color: '#92400e' }}>{t.notes[0]}</div>}
 
     <div className="flex flex-col md:flex-row" style={{ gap: 12, minHeight: 0, flex: 1 }}>
@@ -264,7 +264,7 @@ export function Pos() {
             return (
               <button key={p.id} onClick={() => add(p)} className="glass" style={{ textAlign: 'left', borderRadius: 16, padding: 12, minHeight: 82, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', border: inRound ? '1.5px solid #f26419' : undefined, opacity: out ? 0.55 : 1 }}>
                 <span style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}><span style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.25 }}>{p.name}</span>
-                  {inRound && <span className="num" style={{ flex: 'none', minWidth: 22, height: 22, borderRadius: 999, background: '#f26419', color: '#fff', fontSize: 12, fontWeight: 700, display: 'grid', placeItems: 'center' }}>{inRound}</span>}</span>
+                  {inRound && <span key={inRound} className="num bump" style={{ flex: 'none', minWidth: 22, height: 22, borderRadius: 999, background: '#f26419', color: '#fff', fontSize: 12, fontWeight: 700, display: 'grid', placeItems: 'center' }}>{inRound}</span>}</span>
                 <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                   <span className="num" style={{ fontSize: 14, color: '#3a3848' }}>{ugx(p.price)}</span>
                   {p.track_stock && <span className="num" style={{ fontSize: 11, color: out ? '#b91c1c' : '#8a8799' }}>{out ? 'out' : p.stock}</span>}
@@ -300,7 +300,7 @@ export function Pos() {
           const p = byId(l.productId);
           const set = (n: number) => setDraft((d) => (n <= 0 ? d.filter((x) => x !== l) : d.map((x) => (x === l ? { ...x, quantity: n } : x))));
           return (
-            <div key={l.productId} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div key={l.productId} className="line-in" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ flex: 1, minWidth: 0 }}><div className="truncate" style={{ fontSize: 14, fontWeight: 600 }}>{p.name}</div><div className="num" style={{ fontSize: 12, color: '#8a8799' }}>{ugx(p.price)} each</div></div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <button aria-label="One less" onClick={() => set(l.quantity - 1)} style={{ width: 32, height: 32, borderRadius: 10, border: '1px solid rgba(22,20,31,.1)', background: '#fff', fontSize: 18 }}>−</button>
@@ -332,9 +332,9 @@ export function Pos() {
       setTarget(existing ? { orderId: existing.id, tableId: tb!.id, label } : { tableId: tb?.id ?? null, label });
     }} />}
     {showReceipt && (
-      <div role="dialog" aria-modal="true" aria-label="Receipt" style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 16 }}>
-        <div onClick={() => setShowReceipt(null)} style={{ position: 'absolute', inset: 0, background: 'rgba(22,20,31,.35)' }} />
-        <div className="glass-strong animate-rise" style={{ position: 'relative', maxHeight: '92dvh', overflow: 'auto', borderRadius: 24, padding: 20, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label="Receipt" style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 16 }}>
+        <div onClick={() => setShowReceipt(null)} className="modal-backdrop" style={{ position: 'absolute', inset: 0, background: 'rgba(22,20,31,.38)', backdropFilter: 'blur(2px)' }} />
+        <div className="glass-strong modal-panel" style={{ position: 'relative', maxHeight: '92dvh', overflow: 'auto', borderRadius: 24, padding: 20, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
           <div style={{ fontSize: 18, fontWeight: 700, color: '#15803d' }}>Paid{showReceipt.change > 0 ? ` · change ${formatMoney(showReceipt.change)}` : ''}</div>
           <div style={{ boxShadow: '0 10px 30px -12px rgba(22,20,31,.3)', borderRadius: 4 }}><ReceiptPaper r={showReceipt} /></div>
           <div style={{ display: 'flex', gap: 8, width: '100%' }}>
@@ -345,9 +345,9 @@ export function Pos() {
       </div>
     )}
     {history && (
-      <div role="dialog" aria-modal="true" aria-label="Recent receipts" style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 16 }}>
-        <div onClick={() => setHistory(null)} style={{ position: 'absolute', inset: 0, background: 'rgba(22,20,31,.35)' }} />
-        <div className="glass-strong animate-rise" style={{ position: 'relative', width: '100%', maxWidth: 520, maxHeight: '85dvh', overflow: 'auto', borderRadius: 24, padding: 22 }}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label="Recent receipts" style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 16 }}>
+        <div onClick={() => setHistory(null)} className="modal-backdrop" style={{ position: 'absolute', inset: 0, background: 'rgba(22,20,31,.38)', backdropFilter: 'blur(2px)' }} />
+        <div className="glass-strong modal-panel" style={{ position: 'relative', width: '100%', maxWidth: 520, maxHeight: '85dvh', overflow: 'auto', borderRadius: 24, padding: 22 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h3 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Receipts on this till</h3>
             <button onClick={() => setHistory(null)} aria-label="Close" style={{ border: 'none', background: 'none' }}><Icon name="x" size={20} /></button>

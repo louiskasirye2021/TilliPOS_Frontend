@@ -102,3 +102,25 @@ export function PrintPortal({ r, onDone }: { r: ReceiptData; onDone: () => void 
   }, [el, r, onDone]);
   return createPortal(<ReceiptPaper r={r} />, el);
 }
+
+/** A receipt for reprinting a sale from the server (Sales page). */
+export interface ServerOrder {
+  receipt_no: string; table_label: string | null; waiter: string; closed_at: string | null; opened_at: string; total: number; discount: number; subtotal: number; vat: number;
+  discount_percent: string | number; lines: { name: string; unit_price: number; quantity: number; voided_at: string | null }[];
+  payments: { method: string; tendered: number; amount: number; reference: string | null }[];
+}
+export function receiptFromServer(o: ServerOrder, biz: { name: string; tin?: string | null; vat_registered: boolean; address?: string | null; phone?: string | null }, r?: { header?: string; footer?: string; showWaiter?: boolean; paperWidth?: string }): ReceiptData {
+  const merged: ReceiptData['lines'] = [];
+  for (const l of o.lines.filter((x) => !x.voided_at)) {
+    const m = merged.find((x) => x.name === l.name && x.unitPrice === Number(l.unit_price));
+    if (m) m.quantity += l.quantity; else merged.push({ name: l.name, quantity: l.quantity, unitPrice: Number(l.unit_price) });
+  }
+  const paid = o.payments.reduce((a, p) => a + Number(p.tendered), 0);
+  return {
+    kind: 'receipt', business: biz.name, tin: biz.tin, header: r?.header, footer: r?.footer ?? 'Thank you. Come again!', address: biz.address, phone: biz.phone,
+    receiptNo: o.receipt_no, table: o.table_label, waiter: r?.showWaiter === false ? null : o.waiter, at: o.closed_at ?? o.opened_at,
+    lines: merged, subtotal: Number(o.subtotal), discount: Number(o.discount), discountPercent: Number(o.discount_percent), total: Number(o.total), vat: Number(o.vat), vatRegistered: biz.vat_registered,
+    payments: o.payments.map((p) => ({ method: p.method, tendered: Number(p.tendered), amount: Number(p.amount), reference: p.reference })),
+    change: Math.max(0, paid - Number(o.total)), paperWidth: r?.paperWidth === '58' ? '58' : '80',
+  };
+}
