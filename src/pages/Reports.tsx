@@ -24,7 +24,7 @@ interface Report {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface Move { action: string; at: string; by: string | null; details: Record<string, any> }
 type Tab = 'sales' | 'categories' | 'products' | 'staff' | 'payments' | 'cancellations';
-const METHOD: Record<string, string> = { cash: 'Cash', mtn: 'MTN MoMo', airtel: 'Airtel Money', card: 'Card', bank: 'Bank', credit: 'Credit' };
+const METHOD: Record<string, string> = { cash: 'Cash', mtn: 'MTN MoMo', airtel: 'Airtel Money', card: 'Card', bank: 'Bank', credit: 'Credit', deposit: 'Deposit' };
 const ugx = (n: number) => n.toLocaleString('en-US');
 const th = { padding: '10px', fontWeight: 600, fontSize: 12, textTransform: 'uppercase' as const, letterSpacing: '.05em', color: '#6b6878', whiteSpace: 'nowrap' as const };
 const td = { padding: '11px 10px', borderTop: '1px solid rgba(22,20,31,.06)' };

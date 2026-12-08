@@ -4,7 +4,7 @@ import { formatMoney, settle, uuidv7, type Tender } from '../shared';
 import { useMe } from '../lib/me';
 import { act, currentSnapshot, previewTotal, useTill, type Line, type Order } from '../lib/till';
 import { useApproval } from './Approval';
-import { ArrowRightLeft, CheckCircle2, Combine, Footprints, Minus, Plus, Split, Tag, XCircle } from 'lucide-react';
+import { Wallet, ArrowRightLeft, CheckCircle2, Combine, Footprints, Minus, Plus, Split, Tag, XCircle } from 'lucide-react';
 import { Btn, Chips, DueBox, Field, Footer, Input, MoneyInput, Notice, Seg } from './form';
 import { Modal, useToast } from './ui';
 
@@ -317,6 +317,43 @@ export function CloseBillDialog({ order, kind, onClose, onDone }: { order: Order
             close(); onDone();
           }}>{kind === 'cancel' ? 'Cancel order' : 'Record walk-out'}</Btn>
         </Footer>
+      </div>)}
+    </Modal>
+  );
+}
+
+/** Link a table to a customer's deposit, so its drinks are paid from the deposit first. */
+export function LinkDepositDialog({ order, onClose }: { order: Order; onClose: () => void }) {
+  const { me } = useMe();
+  const snap = useTill().snap!;
+  const toast = useToast();
+  const [q, setQ] = useState('');
+  const list = (snap.deposits ?? []).filter((d) => !q || `${d.customer_name} ${d.phone ?? ''} ${d.purpose ?? ''}`.toLowerCase().includes(q.toLowerCase()));
+  const current = order.deposit_id ? snap.deposits?.find((d) => d.id === order.deposit_id) : undefined;
+  const link = async (depositId: string | null, close: () => void) => {
+    await act('order.deposit', { orderId: order.id, depositId }, me!.user.id);
+    toast(depositId ? `Linked to ${snap.deposits?.find((d) => d.id === depositId)?.customer_name}'s deposit` : 'Unlinked from the deposit');
+    close();
+  };
+  return (
+    <Modal title="Pay from a deposit" tone="orange" icon={<Wallet />} sub={`${order.table_label ?? order.receipt_no} · its drinks will be paid from the deposit first`} onClose={onClose} width={520}>
+      {(close) => (<div className="space-y-4">
+        {current && <Notice tone="green">Linked to <strong>{current.customer_name}</strong>'s deposit · {ugx(current.balance)} left. <button type="button" className="ml-1 font-semibold text-red-700 hover:underline" onClick={() => void link(null, close)}>Unlink</button></Notice>}
+        <Input aria-label="Search deposits" placeholder="Customer, phone or event" value={q} onChange={(e) => setQ(e.target.value)} />
+        {!list.length ? <Notice tone="amber">No open deposits{q ? ' match' : ''}. Take a new one on the Deposits page (it needs the internet).</Notice> : (
+          <ul className="max-h-72 space-y-1.5 overflow-auto">
+            {list.map((d) => (
+              <li key={d.id}>
+                <button type="button" disabled={d.id === order.deposit_id} onClick={() => void link(d.id, close)}
+                  className={`flex w-full items-center justify-between gap-3 rounded-xl border-2 px-3 py-2.5 text-left transition ${d.id === order.deposit_id ? 'border-orange-600 bg-orange-50' : 'border-gray-200 bg-white hover:border-orange-300'}`}>
+                  <span><span className="block font-semibold">{d.customer_name}</span><span className="block text-xs text-stone-500">{[d.purpose, d.phone].filter(Boolean).join(' · ') || 'Deposit'}</span></span>
+                  <span className={`font-bold tabular-nums ${d.balance > 0 ? 'text-green-700' : 'text-stone-400'}`}>{ugx(d.balance)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Footer><Btn onClick={close}>Close</Btn></Footer>
       </div>)}
     </Modal>
   );

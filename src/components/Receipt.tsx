@@ -15,7 +15,7 @@ export interface ReceiptData {
   change: number; paperWidth: '58' | '80';
 }
 
-const METHOD: Record<string, string> = { cash: 'Cash', mtn: 'MTN MoMo', airtel: 'Airtel Money', card: 'Card', bank: 'Bank', credit: 'Credit' };
+const METHOD: Record<string, string> = { cash: 'Cash', mtn: 'MTN MoMo', airtel: 'Airtel Money', card: 'Card', bank: 'Bank', credit: 'Credit', deposit: 'Deposit' };
 const n = (x: number) => x.toLocaleString('en-US');
 
 export function receiptFrom(snap: Snapshot, o: Order, opts: { kind: 'receipt' | 'bill'; discountPercent?: number; payments?: ReceiptData['payments']; change?: number; cashier?: string | null; at?: string }): ReceiptData {

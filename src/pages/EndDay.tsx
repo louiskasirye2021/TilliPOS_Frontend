@@ -21,6 +21,8 @@ export interface DaySummary {
   tills: { name: string; lastSyncAt: string | null; pending: number }[];
   carried?: { receiptNo: string; table: string | null; total: number }[];
   walkouts?: number; walkoutValue?: number;
+  deposits?: { taken: number; takenInCash: number; refunded: number; refundedInCash: number; kept: number };
+  expenses?: { fromTillCash: number; paid: number; count: number; list: { payee: string | null; category: string; what: string; amount: number; fromTill: boolean }[] };
 }
 interface DayExtras { products: { name: string; sold: number; sales: number }[]; cancellations: { kind: string; name?: string; quantity?: number; receipt_no: string; value: number; reason: string }[]; low: { name: string; stock: number; reorder_level: number | null; unit: string }[] }
 const METHOD: Record<string, string> = { cash: 'Cash', mtn: 'MTN MoMo', airtel: 'Airtel Money', card: 'Card', bank: 'Bank', credit: 'Credit' };
@@ -53,7 +55,7 @@ export function EndDay() {
   if (!me) return null;
   const report = (d: DaySummary, kind: 'pdf' | 'xlsx') => {
     const when = new Date(d.day.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    const money = [['Starting float', d.day.startingFloat], ...Object.entries(d.byMethod).map(([m, v]) => [`${METHOD[m] ?? m} sales`, v]), ['Expected cash in the drawer', d.expectedCash], ['Cash counted', d.day.countedCash ?? ''], ['Difference', d.difference ?? '']] as (string | number)[][];
+    const money = [['Starting float', d.day.startingFloat], ...Object.entries(d.byMethod).map(([m, v]) => [`${METHOD[m] ?? m} sales`, v]), ...(d.deposits?.takenInCash ? [['Deposits taken in cash', d.deposits.takenInCash]] : []), ...(d.deposits?.refundedInCash ? [['Deposits given back in cash', -d.deposits.refundedInCash]] : []), ...(d.expenses?.fromTillCash ? [['Expenses paid from the till', -d.expenses.fromTillCash]] : []), ['Expected cash in the drawer', d.expectedCash], ['Cash counted', d.day.countedCash ?? ''], ['Difference', d.difference ?? '']] as (string | number)[][];
     const staff = d.byStaff.map((p) => [p.name, p.cash, p.momo, p.other]);
     const best = (x?.products ?? []).slice(0, 15).map((p) => [p.name, p.sold, p.sales]);
     const cx = (x?.cancellations ?? []).map((c) => [c.receipt_no, c.kind === 'bill' ? 'Whole bill' : `${c.quantity} × ${c.name}`, c.value, c.reason]);
@@ -122,6 +124,9 @@ export function EndDay() {
         <Row label="+ Cash sales" value={(s.byMethod.cash ?? 0).toLocaleString('en-US')} />
         {(s.creditRepaid?.cash ?? 0) > 0 && <Row label="+ Credit paid back in cash" value={(s.creditRepaid!.cash!).toLocaleString('en-US')} />}
         {(s.refunds?.cash ?? 0) > 0 && <Row label="− Cash refunds" value={(s.refunds!.cash!).toLocaleString('en-US')} />}
+        {(s.deposits?.takenInCash ?? 0) > 0 && <Row label="+ Deposits taken in cash" value={s.deposits!.takenInCash.toLocaleString('en-US')} />}
+        {(s.deposits?.refundedInCash ?? 0) > 0 && <Row label="− Deposits given back in cash" value={s.deposits!.refundedInCash.toLocaleString('en-US')} />}
+        {(s.expenses?.fromTillCash ?? 0) > 0 && <Row label="− Expenses paid from the till" value={s.expenses!.fromTillCash.toLocaleString('en-US')} />}
         <Row strong label="Expected in drawer" value={formatMoney(s.expectedCash)} />
         <label className="lbl" htmlFor="counted">Cash counted <span style={{ color: '#c2410c' }}>*</span></label>
         <input id="counted" className="field num" inputMode="numeric" value={counted} onChange={(e) => setCounted(e.target.value.replace(/[^\d]/g, '') ? Number(e.target.value.replace(/[^\d]/g, '')).toLocaleString('en-US') : '')} />
@@ -136,6 +141,7 @@ export function EndDay() {
         <Row strong label="Mobile Money total" value={formatMoney(momo)} />
         {(s.byMethod.card ?? 0) + (s.byMethod.bank ?? 0) > 0 && <Row label="Card and bank" value={((s.byMethod.card ?? 0) + (s.byMethod.bank ?? 0)).toLocaleString('en-US')} />}
         {(s.byMethod.credit ?? 0) > 0 && <Row label="On credit" value={(s.byMethod.credit ?? 0).toLocaleString('en-US')} />}
+        {(s.byMethod.deposit ?? 0) > 0 && <Row label="Paid from deposits" value={(s.byMethod.deposit ?? 0).toLocaleString('en-US')} />}
         {((s.creditRepaid?.mtn ?? 0) + (s.creditRepaid?.airtel ?? 0)) > 0 && <Row label="Credit paid back by MoMo" value={((s.creditRepaid!.mtn ?? 0) + (s.creditRepaid!.airtel ?? 0)).toLocaleString('en-US')} />}
         {(s.refundTotal ?? 0) > (s.refunds?.cash ?? 0) && <Row label="Refunds not in cash" value={((s.refundTotal ?? 0) - (s.refunds?.cash ?? 0)).toLocaleString('en-US')} />}
         {s.openBills.length > 0 && <div style={{ marginTop: 10, padding: 12, borderRadius: 14, background: '#fff7ed', fontSize: 14 }}>
@@ -151,6 +157,16 @@ export function EndDay() {
           {!s.byStaff.length && <span style={{ gridColumn: '1 / -1', color: '#6b6878' }}>No payments yet.</span>}
         </div>
         <Row strong label={`Sales · ${s.orders.closed} bills`} value={formatMoney(s.sales)} />
+      </section>
+      <section className="glass" style={{ borderRadius: 20, padding: 20 }}>
+        <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 650 }}>Expenses & deposits</h3>
+        {!s.expenses?.list.length ? <p className="m-0 text-sm text-stone-500">No expenses recorded today. <Link to="/app/expenses" className="font-semibold text-orange-700">Record one</Link></p> : (
+          <ul className="m-0 mb-2 space-y-1 p-0 text-[13px]">{s.expenses.list.map((e, i) => <li key={i} className="flex justify-between gap-3"><span className="min-w-0 truncate">{e.payee ?? e.category} · {e.what}{e.fromTill ? '' : ' · other funds'}</span><span className="tabular-nums">{e.amount.toLocaleString('en-US')}</span></li>)}</ul>
+        )}
+        {(s.expenses?.paid ?? 0) > 0 && <Row label="Expenses paid today" value={formatMoney(s.expenses!.paid)} />}
+        {(s.deposits?.taken ?? 0) > 0 && <Row label="Deposits taken" value={formatMoney(s.deposits!.taken)} />}
+        {(s.deposits?.refunded ?? 0) > 0 && <Row label="Deposits given back" value={formatMoney(s.deposits!.refunded)} />}
+        {(s.deposits?.kept ?? 0) > 0 && <Row label="Deposits kept by the business" value={formatMoney(s.deposits!.kept)} />}
       </section>
       <section className="glass" style={{ borderRadius: 20, padding: 20 }}>
         <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 650 }}>Walk-outs, cancellations & refunds</h3>

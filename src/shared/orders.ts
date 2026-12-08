@@ -37,7 +37,7 @@ export function billTotals(lines: readonly BillLine[], opts: { discountPercent?:
  * (change is given); other methods may not overpay.
  * Returns what each payment actually covers, and the change.
  */
-export interface Tender { method: 'cash' | 'mtn' | 'airtel' | 'card' | 'bank' | 'credit'; amount: Money }
+export interface Tender { method: 'cash' | 'mtn' | 'airtel' | 'card' | 'bank' | 'credit' | 'deposit'; amount: Money }
 export function settle(total: Money, tenders: readonly Tender[]): { applied: Money[]; change: Money } {
   tenders.forEach((t, i) => { assertWhole(t.amount, `payment ${i + 1}`); if (t.amount <= 0) throw new Error('Each payment must be more than 0'); });
   const nonCash = sum(tenders.filter((t) => t.method !== 'cash').map((t) => t.amount));

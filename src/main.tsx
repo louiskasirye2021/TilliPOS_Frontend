@@ -13,6 +13,9 @@ import { Till } from './pages/Till';
 import { Billing, ComingSoon, Dashboard, NotAllowed } from './pages/AppPages';
 import { Admin } from './pages/Admin';
 import { StaffPage } from './pages/Staff';
+import { Deposits } from './pages/Deposits';
+import { Expenses } from './pages/Expenses';
+import { MissedSales } from './pages/MissedSales';
 import { MyDay } from './pages/MyDay';
 import { Pos, WaitingList } from './pages/Pos';
 import { Inventory } from './pages/Inventory';
@@ -59,7 +62,7 @@ function Home() {
   return <Navigate to={me.permissions.includes('reports.view') ? '/app' : '/app/myday'} replace />;
 }
 
-const BUILT: Record<string, ReactNode> = { '/app': <Dashboard />, '/app/myday': <MyDay />, '/app/pos': <Pos />, '/app/waiting': <WaitingList />, '/app/menu': <Inventory />, '/app/staff': <StaffPage />, '/app/admin': <Admin />, '/app/billing': <Billing />, '/app/kitchen': <Kitchen />, '/app/sales': <Sales />, '/app/credit': <Credit />, '/app/reports': <Reports /> };
+const BUILT: Record<string, ReactNode> = { '/app': <Dashboard />, '/app/myday': <MyDay />, '/app/pos': <Pos />, '/app/waiting': <WaitingList />, '/app/menu': <Inventory />, '/app/staff': <StaffPage />, '/app/admin': <Admin />, '/app/billing': <Billing />, '/app/kitchen': <Kitchen />, '/app/sales': <Sales />, '/app/credit': <Credit />, '/app/reports': <Reports />, '/app/deposits': <Deposits />, '/app/expenses': <Expenses />, '/app/missed-sales': <MissedSales /> };
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

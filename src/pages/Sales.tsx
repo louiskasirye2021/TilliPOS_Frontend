@@ -11,7 +11,7 @@ import { downloadPdf, downloadXlsx } from '../lib/exporters';
 import { Ban, FileSpreadsheet, FileText, PencilLine, Plus, Printer, RotateCcw, Search, Undo2, UserRound, Wallet, X } from 'lucide-react';
 import { PrintPortal, ReceiptPaper, receiptFromServer, type ReceiptData, type ServerOrder } from '../components/Receipt';
 
-const METHOD: Record<string, string> = { cash: 'Cash', mtn: 'MTN MoMo', airtel: 'Airtel Money', card: 'Card', bank: 'Bank', credit: 'Credit' };
+const METHOD: Record<string, string> = { cash: 'Cash', mtn: 'MTN MoMo', airtel: 'Airtel Money', card: 'Card', bank: 'Bank', credit: 'Credit', deposit: 'Deposit' };
 const ugx = (n: number) => n.toLocaleString('en-US');
 const th = { padding: '10px 10px', fontWeight: 600, fontSize: 12, textTransform: 'uppercase' as const, letterSpacing: '.05em', color: '#6b6878', whiteSpace: 'nowrap' as const };
 

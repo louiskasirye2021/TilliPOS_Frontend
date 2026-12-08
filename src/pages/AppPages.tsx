@@ -34,7 +34,7 @@ interface Dash {
   credit: { owed: number; bills: number }; open: { bills: number; value: number };
 }
 interface Fig { orders: number; sales: number; items: number; profit: number; average: number }
-const METHOD: Record<string, string> = { cash: 'Cash', mtn: 'MTN MoMo', airtel: 'Airtel Money', card: 'Card', bank: 'Bank', credit: 'Credit' };
+const METHOD: Record<string, string> = { cash: 'Cash', mtn: 'MTN MoMo', airtel: 'Airtel Money', card: 'Card', bank: 'Bank', credit: 'Credit', deposit: 'Deposit' };
 const n = (v: number) => v.toLocaleString('en-US');
 
 export function Dashboard() {

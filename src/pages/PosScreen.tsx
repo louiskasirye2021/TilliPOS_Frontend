@@ -21,7 +21,7 @@ import { Card, PageHero } from '../components/AppShell';
 import { Modal, useToast } from '../components/ui';
 import { Btn, DueBox, Field, Footer, Input, MoneyInput, Notice, OptionCards, Seg } from '../components/form';
 import { useApproval } from '../components/Approval';
-import { CloseBillDialog, LineDialog, MergeDialog, MoveDialog, SplitDialog } from '../components/OrderActions';
+import { CloseBillDialog, LineDialog, LinkDepositDialog, MergeDialog, MoveDialog, SplitDialog } from '../components/OrderActions';
 import { PrintPortal, ReceiptPaper, receiptFrom, recentReceipts, saveReceipt, type ReceiptData } from '../components/Receipt';
 import { SyncPill } from './Pos';
 
@@ -136,7 +136,12 @@ export function PaymentDialog({ order, userId, start = 'cash', onClose }: { orde
   const amount = showDiscount && dType === 'amount' ? Math.min(dNum, bill) : 0;
   const afterDiscount = previewTotal(lines, percent, amount);
   const discount = bill - afterDiscount;
-  const due = Math.max(0, afterDiscount - paidBefore);
+  const owed = Math.max(0, afterDiscount - paidBefore);
+  // A linked deposit pays first; only the rest is collected here.
+  const dep = order.deposit_id ? snap.deposits?.find((x) => x.id === order.deposit_id) : undefined;
+  const fromDeposit = dep ? Math.min(Math.max(0, dep.balance), owed) : 0;
+  const due = owed - fromDeposit;
+  const depositCoversAll = !!dep && fromDeposit > 0 && due === 0;
   const itemCount = live.reduce((a, l) => a + l.quantity, 0);
   const asked = percent || (bill ? (amount / bill) * 100 : 0);
   const mine = snap.staff.find((x) => x.id === userId);
@@ -153,15 +158,17 @@ export function PaymentDialog({ order, userId, start = 'cash', onClose }: { orde
     : mode === 'momo' ? [{ method: momo, amount: due, reference: ref.trim() || null }]
     : mode === 'card' ? [{ method: 'card', amount: due, reference: ref.trim() || null }]
     : mixedLines.map((l) => ({ ...l, reference: l.method === 'cash' ? null : ref.trim() || null }));
+  const all = [...(fromDeposit > 0 ? [{ method: 'deposit' as Tender['method'], amount: fromDeposit, reference: null }] : []), ...(depositCoversAll ? [] : tenders)];
   let check: { applied: number[]; change: number } | null = null; let problem = '';
-  try { check = settle(due, tenders.map((t, i) => ({ id: String(i), ...t, reference: t.reference ?? '' }))); } catch (e) { problem = (e as Error).message; }
+  try { check = settle(owed, all.map((t, i) => ({ id: String(i), ...t, reference: t.reference ?? '' }))); } catch (e) { problem = (e as Error).message; }
   const usesRef = !credit && (mode === 'momo' || mode === 'card' || (mode === 'mixed' && mixedLines.some((l) => l.method !== 'cash')));
 
   let blocker = '';
-  if (credit) { if (!customer.trim()) blocker = "Type the customer's name"; }
+  if (depositCoversAll) { /* nothing to collect */ }
+  else if (credit) { if (!customer.trim()) blocker = "Type the customer's name"; }
   else if (mode === 'cash') { if (!cashGiven) blocker = 'Enter the cash received'; else if (cash < due) blocker = `Short by ${ugx(due - cash)}`; }
   else if (mode === 'mixed') { if (!mixedLines.length) blocker = 'Enter how much came in each way'; else if (mixedTotal < due) blocker = `Still needed: ${ugx(due - mixedTotal)}`; else if (problem) blocker = 'Only cash can give change. Mobile money and card must not be more than what is owed'; }
-  if (!blocker && usesRef && needRef && ref.trim().length < 4) blocker = 'Type the transaction ID';
+  if (!blocker && !depositCoversAll && usesRef && needRef && ref.trim().length < 4) blocker = 'Type the transaction ID';
   if (!blocker && dType === 'percent' && showDiscount && dNum > 100) blocker = 'A discount can\'t be more than 100%';
   const canConfirm = !busy && !blocker && !!check;
 
@@ -176,12 +183,12 @@ export function PaymentDialog({ order, userId, start = 'cash', onClose }: { orde
     setBusy(true);
     try {
       const s = tillSnap();
-      const ids = tenders.map(() => uuidv7());
-      const payments = tenders.map((t, i) => ({ method: t.method, tendered: t.amount, amount: check!.applied[i]!, reference: t.reference }));
+      const ids = all.map(() => uuidv7());
+      const payments = all.map((t, i) => ({ method: t.method, tendered: t.amount, amount: check!.applied[i]!, reference: t.reference }));
       if (paidBefore > 0) payments.unshift({ method: 'cash', tendered: paidBefore, amount: paidBefore, reference: 'Paid earlier (split)' });
       const receipt = s ? receiptFrom(s, { ...order, discount_amount: amount }, { kind: 'receipt', discountPercent: percent, payments, change: check.change, cashier: s.staff.find((x) => x.id === userId)?.name ?? null }) : null;
       await act('order.pay', { orderId: order.id, discountPercent: percent, discountAmount: amount, customerName: customer.trim() || null, customerPhone: phone.trim() || null,
-        tenders: tenders.map((t, i) => ({ id: ids[i], method: t.method, amount: t.amount, reference: t.reference })) }, userId, approvedBy);
+        tenders: all.map((t, i) => ({ id: ids[i], method: t.method, amount: t.amount, reference: t.reference })) }, userId, approvedBy);
       if (receipt) await saveReceipt(receipt);
       onClose(receipt);
     } finally { setBusy(false); }
@@ -197,7 +204,15 @@ export function PaymentDialog({ order, userId, start = 'cash', onClose }: { orde
         <DueBox label={credit ? 'Goes on credit' : 'Amount to collect'} amount={ugx(due)} tone={credit ? 'orange' : 'orange'}
           sub={<>{itemCount} item{itemCount === 1 ? '' : 's'} · bill {ugx(bill)}{discount > 0 && <span className="text-red-600"> · discount −{ugx(discount)}</span>}{paidBefore > 0 && <span className="text-green-700"> · {ugx(paidBefore)} paid earlier</span>}</>} />
 
-        {credit ? (
+        {dep && (
+          <Notice tone={fromDeposit > 0 ? 'green' : 'amber'}>
+            {fromDeposit > 0 ? (<>
+              <p className="m-0 flex justify-between gap-2 font-medium"><span>From {dep.customer_name}'s deposit</span><span className="tabular-nums">−{ugx(fromDeposit)}</span></p>
+              <p className="m-0 mt-0.5 text-xs">{depositCoversAll ? `The deposit covers the whole bill. ${ugx(dep.balance - fromDeposit)} will be left on it.` : `The deposit is used up. Collect the other ${ugx(due)} below.`}</p>
+            </>) : <>{dep.customer_name}'s deposit has nothing left. Collect the whole bill below.</>}
+          </Notice>
+        )}
+        {depositCoversAll ? null : credit ? (
           <div className="space-y-3">
             <Notice tone="blue">The customer takes the bill now and pays later. It shows in Credit Sales until it's paid.</Notice>
             <Field label="Customer name" htmlFor="cust"><Input id="cust" autoFocus value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="Who is taking it on credit" /></Field>
@@ -299,9 +314,9 @@ export function PaymentDialog({ order, userId, start = 'cash', onClose }: { orde
 
         <Footer hint={blocker}>
           <Btn onClick={close} disabled={busy}>Cancel</Btn>
-          {!credit && has('credit') && <Btn variant="credit" onClick={() => setCredit(true)} disabled={busy}>Credit payment</Btn>}
+          {!credit && !depositCoversAll && has('credit') && <Btn variant="credit" onClick={() => setCredit(true)} disabled={busy}>Credit payment</Btn>}
           <Btn variant={credit ? 'primary' : 'pay'} onClick={() => void confirm()} disabled={!canConfirm}>
-            {busy ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}{credit ? `Put ${ugx(due)} on credit` : `Confirm ${ugx(due)}`}
+            {busy ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}{depositCoversAll ? `Pay ${ugx(fromDeposit)} from deposit` : credit ? `Put ${ugx(due)} on credit` : `Confirm ${ugx(due)}`}
           </Btn>
         </Footer>
         {dLine && <LineDialog line={dLine} order={order} start="discount" onClose={() => setLineDisc(null)} />}
@@ -341,7 +356,7 @@ export function PosScreen() {
   const [noteDraft, setNoteDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [paying, setPaying] = useState<{ id: string; start: Mode | 'credit' } | null>(null);
-  const [dialog, setDialog] = useState<null | { kind: 'line'; lineId: string } | { kind: 'move' | 'merge' | 'split' | 'cancel' | 'walkout' }>(null);
+  const [dialog, setDialog] = useState<null | { kind: 'line'; lineId: string } | { kind: 'move' | 'merge' | 'split' | 'cancel' | 'walkout' | 'deposit' }>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [showReceipt, setShowReceipt] = useState<ReceiptData | null>(null);
   const [printing, setPrinting] = useState<ReceiptData | null>(null);
@@ -480,6 +495,7 @@ export function PosScreen() {
 
   const isLate = false;
   const band = 'bg-[#17151e] [background-image:radial-gradient(90%_160%_at_0%_0%,rgba(242,100,25,0.24),transparent_55%),radial-gradient(60%_140%_at_100%_0%,rgba(255,255,255,0.05),transparent_55%)]';
+  const orderDeposit = order?.deposit_id ? snap.deposits?.find((x) => x.id === order.deposit_id) : undefined;
   const waiterName = order ? order.waiter : snap.staff.find((s) => s.id === waiterId)?.name ?? '';
 
   // ---------- table details (the dark band) ----------
@@ -499,7 +515,7 @@ export function PosScreen() {
         {moreOpen && (<>
           <div className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)} />
           <div role="menu" className="absolute left-0 top-11 z-50 w-56 overflow-hidden rounded-xl bg-white p-1 shadow-xl ring-1 ring-black/10">
-            {([['merge', 'Merge with another table', ''], ['cancel', 'Cancel order', 'text-red-600'], ['walkout', 'Walked out without paying', 'text-red-600']] as const).map(([k, l, c]) => (
+            {([['deposit', order.deposit_id ? 'Deposit…' : 'Pay from a deposit', ''], ['merge', 'Merge with another table', ''], ['cancel', 'Cancel order', 'text-red-600'], ['walkout', 'Walked out without paying', 'text-red-600']] as const).map(([k, l, c]) => (
               <button key={k} role="menuitem" type="button" onClick={() => { setMoreOpen(false); setDialog({ kind: k }); }} className={cx('block w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium hover:bg-stone-100', c || 'text-stone-900')}>{l}</button>
             ))}
           </div>
@@ -571,6 +587,7 @@ export function PosScreen() {
           {!order && !walkIn && tableNo.trim() && colour && <span className="font-normal text-stone-500"> · {colour}</span>}
         </p>
         <p className="truncate text-sm text-stone-500">{waiterName || 'No waiter picked'}{order ? ` · ${order.receipt_no}` : ''}</p>
+        {orderDeposit && <p className="m-0 mt-0.5 inline-flex rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-700">Deposit: {orderDeposit.customer_name} · {money(orderDeposit.balance)} left</p>}
       </div>
     </div>
   );
@@ -817,6 +834,7 @@ export function PosScreen() {
     {dialog?.kind === 'line' && dLine && order && <LineDialog line={dLine} order={order} onClose={() => setDialog(null)} />}
     {dialog?.kind === 'move' && order && <MoveDialog order={order} onClose={() => setDialog(null)} />}
     {dialog?.kind === 'merge' && <MergeDialog start={order} onClose={() => setDialog(null)} />}
+    {dialog?.kind === 'deposit' && order && <LinkDepositDialog order={order} onClose={() => setDialog(null)} />}
     {dialog?.kind === 'split' && order && <SplitDialog orderId={order.id} onClose={() => setDialog(null)} onFullyPaid={() => { setDialog(null); reset(); }} />}
     {(dialog?.kind === 'cancel' || dialog?.kind === 'walkout') && order && <CloseBillDialog order={order} kind={dialog.kind} onClose={() => setDialog(null)} onDone={reset} />}
     {printing && <PrintPortal r={printing} onDone={() => setPrinting(null)} />}

@@ -12,7 +12,8 @@ export interface Product { id: string; category_id: string; name: string; price:
 export interface Category { id: string; name: string; station: string; sort: number }
 export interface Table { id: string; name: string; area: string | null; colour: string | null; seats: number | null; sort: number }
 export interface Line { id: string; order_id: string; product_id: string | null; name: string; unit_price: number; quantity: number; note: string | null; voided: boolean; discount?: number; custom?: boolean; prep_status?: string; station?: string; added_at?: string; pending?: boolean }
-export interface Order { id: string; receipt_no: string; table_id: string | null; table_label: string | null; waiter_id: string; waiter: string; customer_name: string | null; discount_percent: number; discount_amount?: number; total: number; paid?: number; opened_at: string; lines: Line[]; pending?: boolean }
+export interface Deposit { id: string; customer_name: string; phone: string | null; purpose: string | null; balance: number }
+export interface Order { deposit_id?: string | null; id: string; receipt_no: string; table_id: string | null; table_label: string | null; waiter_id: string; waiter: string; customer_name: string | null; discount_percent: number; discount_amount?: number; total: number; paid?: number; opened_at: string; lines: Line[]; pending?: boolean }
 export interface StaffMember { id: string; name: string; role: string; permissions: string[]; max_discount_percent: number; pin_offline?: string | null }
 export interface Snapshot {
   business: { name: string; currency: string; vat_registered: boolean; vat_rate: number; tin?: string | null };
@@ -20,7 +21,7 @@ export interface Snapshot {
   branch: { id: string; name: string; receipt_prefix: string; day_cutoff_hour: number; address?: string | null; phone?: string | null };
   device: { id: string; number: number; lastReceipt: string | null };
   day: { id: string; day: string; starting_float: number; opened_at: string } | null;
-  tables: Table[]; categories: Category[]; products: Product[]; staff: StaffMember[]; orders: Order[];
+  tables: Table[]; categories: Category[]; products: Product[]; staff: StaffMember[]; orders: Order[]; deposits?: Deposit[];
   serverTime: string;
 }
 export interface Rejected { id: string; type: string; error: string; at: string }
@@ -40,9 +41,14 @@ const total = (o: Order, snap: Snapshot) => billTotals(
   { discountPercent: o.discount_percent, discountAmount: o.discount_percent ? 0 : o.discount_amount ?? 0, vatRegistered: snap.business.vat_registered, vatRate: snap.business.vat_rate }).total;
 
 function applyLocal(snap: Snapshot, op: OutboxOp): Snapshot {
-  const s: Snapshot = { ...snap, orders: snap.orders.map((o) => ({ ...o, lines: o.lines.map((l) => ({ ...l })) })), products: snap.products.map((p) => ({ ...p })) };
+  const s: Snapshot = { ...snap, orders: snap.orders.map((o) => ({ ...o, lines: o.lines.map((l) => ({ ...l })) })), products: snap.products.map((p) => ({ ...p })), deposits: snap.deposits?.map((x) => ({ ...x })) };
   const d = op.data as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   const find = (id: string) => s.orders.find((o) => o.id === id);
+  // Money taken from a linked deposit comes off its balance on this till straight away.
+  const useDeposit = (o: Order, tenders: { method: string; amount: number }[]) => {
+    const dep = o.deposit_id ? s.deposits?.find((x) => x.id === o.deposit_id) : undefined;
+    if (dep) dep.balance -= tenders.filter((t) => t.method === 'deposit').reduce((a, t) => a + t.amount, 0);
+  };
   const findLine = (id: string) => { for (const o of s.orders) { const l = o.lines.find((x) => x.id === id); if (l) return { o, l }; } return null; };
   const stock = (pid: string | null, q: number) => { const p = s.products.find((x) => x.id === pid); if (p?.track_stock) p.stock += q; };
   const drop = (id: string) => { s.orders = s.orders.filter((x) => x.id !== id); };
@@ -88,8 +94,10 @@ function applyLocal(snap: Snapshot, op: OutboxOp): Snapshot {
       t.total = total(t, s);
       break;
     }
+    case 'order.deposit': { const o = find(d.orderId); if (o) o.deposit_id = d.depositId; break; }
     case 'order.part': {
       const o = find(d.orderId); if (!o) break;
+      useDeposit(o, d.tenders);
       const left = o.total - (o.paid ?? 0);
       const given = (d.tenders as { amount: number }[]).reduce((a, x) => a + x.amount, 0);
       o.paid = (o.paid ?? 0) + Math.min(left, given);
@@ -102,7 +110,7 @@ function applyLocal(snap: Snapshot, op: OutboxOp): Snapshot {
       drop(d.orderId);
       break;
     }
-    case 'order.pay':
+    case 'order.pay': { const o = find(d.orderId); if (o) useDeposit(o, d.tenders); drop(d.orderId); break; }
     case 'order.walkout': drop(d.orderId); break;
   }
   return s;
