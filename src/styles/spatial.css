@@ -174,3 +174,5 @@ button.glass:not(:disabled):hover, a.glass:hover { box-shadow: var(--highlight),
   .tab-mark, button, .glass { transition: none !important; }
   button:active { transform: none !important; }
 }
+.menu-item { display: block; width: 100%; text-align: left; padding: 10px 12px; border: none; border-radius: 10px; background: transparent; font-size: 14px; font-weight: 600; color: var(--ink); }
+.menu-item:hover { background: rgba(22,20,31,.06); }

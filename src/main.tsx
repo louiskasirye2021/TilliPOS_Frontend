@@ -10,7 +10,8 @@ import { NAV } from './lib/nav';
 import { AppShell } from './components/AppShell';
 import { ChooseBusiness, Register, Reset, SignIn, Verify } from './pages/Auth';
 import { Till } from './pages/Till';
-import { Admin, Billing, ComingSoon, Dashboard, MyDay, NotAllowed, StaffPage } from './pages/AppPages';
+import { Admin, Billing, ComingSoon, Dashboard, NotAllowed, StaffPage } from './pages/AppPages';
+import { MyDay } from './pages/MyDay';
 import { Pos, WaitingList } from './pages/Pos';
 import { Inventory } from './pages/Inventory';
 import { EndDay } from './pages/EndDay';
@@ -21,6 +22,7 @@ import { Sales } from './pages/Sales';
 import { Credit } from './pages/Credit';
 import { Reports } from './pages/Reports';
 import { ToastProvider } from './components/ui';
+import { ApprovalProvider } from './components/Approval';
 
 function Loading() {
   return <div className="ambient" style={{ display: 'grid', placeItems: 'center' }}><div className="skeleton" style={{ width: 220, height: 14 }} /></div>;
@@ -62,6 +64,7 @@ createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <ToastProvider>
       <MeProvider>
+      <ApprovalProvider>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/signin" element={<SignIn />} />
@@ -80,6 +83,7 @@ createRoot(document.getElementById('root')!).render(
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+      </ApprovalProvider>
       </MeProvider>
       </ToastProvider>
     </BrowserRouter>

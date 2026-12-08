@@ -27,7 +27,7 @@ export const kv = {
   set: (k: string, v: unknown) => req<void>('kv', 'readwrite', (s) => s.put(v, k)),
 };
 
-export interface OutboxOp { seq?: number; id: string; type: string; at: string; userId: string; data: unknown }
+export interface OutboxOp { seq?: number; id: string; type: string; at: string; userId: string; approvedBy?: string; data: unknown }
 export const outbox = {
   add: (op: OutboxOp) => req<number>('outbox', 'readwrite', (s) => s.add(op)),
   all: () => req<OutboxOp[]>('outbox', 'readonly', (s) => s.getAll()),

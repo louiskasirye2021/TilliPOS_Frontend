@@ -27,8 +27,8 @@ export function receiptFrom(snap: Snapshot, o: Order, opts: { kind: 'receipt' | 
     if (m) m.quantity += l.quantity; else merged.push({ name: l.name, quantity: l.quantity, unitPrice: l.unit_price });
   }
   const pct = opts.discountPercent ?? o.discount_percent ?? 0;
-  const t = billTotals(live.map((l) => ({ unitPrice: l.unit_price, quantity: l.quantity, vatExempt: snap.products.find((p) => p.id === l.product_id)?.vat_exempt })),
-    { discountPercent: pct, vatRegistered: snap.business.vat_registered, vatRate: snap.business.vat_rate });
+  const t = billTotals(live.map((l) => ({ unitPrice: l.unit_price, quantity: l.quantity, discount: l.discount ?? 0, vatExempt: snap.products.find((p) => p.id === l.product_id)?.vat_exempt })),
+    { discountPercent: pct, discountAmount: pct ? 0 : o.discount_amount ?? 0, vatRegistered: snap.business.vat_registered, vatRate: snap.business.vat_rate });
   const r = snap.settings?.receipt;
   return {
     kind: opts.kind, business: snap.business.name, tin: snap.business.tin, header: r?.header, footer: r?.footer ?? 'Thank you. Come again!',
@@ -70,7 +70,7 @@ export function ReceiptPaper({ r }: { r: ReceiptData }) {
         </div>
       ))}
       {rule}
-      {r.discount > 0 && <>{row('Subtotal', n(r.subtotal))}{row(`Discount ${r.discountPercent}%`, '-' + n(r.discount))}</>}
+      {r.discount > 0 && <>{row('Subtotal', n(r.subtotal))}{row(r.discountPercent ? `Discount ${r.discountPercent}%` : 'Discount', '-' + n(r.discount))}</>}
       {row('TOTAL', formatMoney(r.total), true)}
       {r.vatRegistered && row('incl. VAT 18%', n(r.vat))}
       {r.kind === 'receipt' && <>
