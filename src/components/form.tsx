@@ -34,16 +34,16 @@ export function Btn({ variant = 'outline', size = 'md', className, children, ...
   );
 }
 
-export const inputCls = 'h-10 w-full min-w-0 rounded-xl border border-gray-300 bg-white px-3 text-base text-stone-900 shadow-[inset_0_1px_2px_rgba(22,20,31,0.04)] outline-none transition placeholder:text-stone-400 hover:border-gray-400 focus:border-orange-500/60 focus:ring-4 focus:ring-orange-500/15 disabled:opacity-50 md:text-sm';
+export const inputCls = 'h-10 min-w-0 rounded-xl border border-gray-300 bg-white px-3 text-base text-stone-900 shadow-[inset_0_1px_2px_rgba(22,20,31,0.04)] outline-none transition placeholder:text-stone-400 hover:border-gray-400 focus:border-orange-500/60 focus:ring-4 focus:ring-orange-500/15 disabled:opacity-50 md:text-sm';
 
 export function Input({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...p} className={cx(inputCls, className)} />;
+  return <input {...p} className={cx(inputCls, /\bw-/.test(className ?? '') ? '' : 'w-full', className)} />;
 }
 
 /** UGX amount field: digits only, shown with thousands commas. `value` is the raw digits. */
 export function MoneyInput({ value, onChange, className, ...p }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & { value: string; onChange: (digits: string) => void }) {
   const shown = value ? Number(value).toLocaleString('en-US') : '';
-  return <input {...p} inputMode="numeric" value={shown} onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 12))} className={cx(inputCls, 'tabular-nums', className)} />;
+  return <input {...p} inputMode="numeric" value={shown} onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 12))} className={cx(inputCls, /\bw-/.test(className ?? '') ? '' : 'w-full', 'tabular-nums', className)} />;
 }
 
 export function Field({ label, htmlFor, hint, children, className }: { label: ReactNode; htmlFor?: string; hint?: ReactNode; children: ReactNode; className?: string }) {

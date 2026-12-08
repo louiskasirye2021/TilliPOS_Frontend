@@ -8,7 +8,7 @@ import { useTill, useTillSync } from '../lib/till';
 import { Card, PageHero } from '../components/AppShell';
 import { CountUp, useToast } from '../components/ui';
 
-interface Data { days: { day: string; orders: number; sales: number }[]; ready: { id: string; name: string; quantity: number; note: string | null; prep_at: string; table_label: string | null; receipt_no: string }[] }
+interface Data { top?: { name: string; sold: number }[]; today?: { orders: number; sales: number }; days: { day: string; orders: number; sales: number }[]; ready: { id: string; name: string; quantity: number; note: string | null; prep_at: string; table_label: string | null; receipt_no: string }[] }
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 
 export function MyDay() {
@@ -53,6 +53,14 @@ export function MyDay() {
       </section>
     )}
 
+    {d?.today && (
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <section className="glass rise rounded-[20px] p-4"><p className="m-0 text-[13px] font-semibold text-stone-500">I've sold today</p><p className="m-0 mt-1 text-2xl font-bold tabular-nums">UGX <CountUp value={d.today.sales} /></p><p className="m-0 text-xs text-stone-500">{d.today.orders} paid {d.today.orders === 1 ? 'bill' : 'bills'}</p></section>
+        <section className="glass rise rounded-[20px] p-4" style={{ ['--i' as string]: 1 }}><p className="m-0 text-[13px] font-semibold text-stone-500">Open tables</p><p className="m-0 mt-1 text-2xl font-bold tabular-nums">{mine.length}</p><p className="m-0 text-xs text-stone-500">UGX {mine.reduce((a, o) => a + o.total - (o.paid ?? 0), 0).toLocaleString('en-US')} to collect</p></section>
+        <section className="glass rise col-span-2 rounded-[20px] p-4 sm:col-span-1" style={{ ['--i' as string]: 2 }}><p className="m-0 text-[13px] font-semibold text-stone-500">Today you've sold most</p>
+          {d.top?.length ? <p className="m-0 mt-1 text-base font-bold">{d.top.map((t) => `${t.name} (${t.sold})`).join(', ')}</p> : <p className="m-0 mt-1 text-sm text-stone-500">Nothing yet. Take an order to get going.</p>}</section>
+      </div>
+    )}
     <Card title={`My open tables · ${mine.length}`}>
       {!device ? <p style={{ margin: 0, fontSize: 14, color: '#6b6878' }}>Open tables show here on a till.</p> : !mine.length ? <p style={{ margin: 0, fontSize: 14, color: '#6b6878' }}>No open tables.</p> : (
         <div className="stagger" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 8 }}>

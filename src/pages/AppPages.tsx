@@ -5,6 +5,7 @@ import { api, store, type DeviceInfo } from '../lib/api';
 import { findNav } from '../lib/nav';
 import { can, trialDaysLeft, useMe } from '../lib/me';
 import { Card, PageHero } from '../components/AppShell';
+import { Stat } from '../components/ui';
 import { Icon } from '../components/Icon';
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
@@ -25,22 +26,48 @@ function Step({ done, title, text, to, action }: { done: boolean; title: string;
   );
 }
 
+interface Dash {
+  day: string; today: Fig; yesterday: Fig; month: Fig; last7: { day: string; sales: number; orders: number }[];
+  payments: { method: string; total: number; count: number }[]; top: { name: string; sold: number; sales: number }[];
+  low: { id: string; name: string; unit: string; reorder_level: number | null; stock: number }[];
+  recent: { id: string; receipt_no: string; table_label: string | null; total: number; status: string; closed_at: string; waiter: string; methods: string[] }[];
+  credit: { owed: number; bills: number }; open: { bills: number; value: number };
+}
+interface Fig { orders: number; sales: number; items: number; profit: number; average: number }
+const METHOD: Record<string, string> = { cash: 'Cash', mtn: 'MTN MoMo', airtel: 'Airtel Money', card: 'Card', bank: 'Bank', credit: 'Credit' };
+const n = (v: number) => v.toLocaleString('en-US');
+
 export function Dashboard() {
   const { me } = useMe();
   const [counts, setCounts] = useState<{ staff: number; tills: number } | null>(null);
   const [setupDone, setSetupDone] = useState(true);
+  const [d, setD] = useState<Dash | null>(null);
   useEffect(() => {
     if (!me) return;
     if (can(me, 'settings.manage')) api<{ setup?: { done: boolean } }>('/settings').then((s) => setSetupDone(!!s.setup?.done)).catch(() => {});
+    if (can(me, 'reports.view')) { const load = () => api<Dash>('/dashboard').then(setD).catch(() => {}); void load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }
     Promise.all([
       can(me, 'staff.manage') ? api<{ staff: unknown[] }>('/staff') : Promise.resolve({ staff: [] }),
       can(me, 'settings.manage') ? api<{ devices: unknown[] }>('/devices') : Promise.resolve({ devices: [] }),
-    ]).then(([s, d]) => setCounts({ staff: s.staff.length, tills: d.devices.length })).catch(() => setCounts({ staff: 0, tills: 0 }));
+    ]).then(([s, dv]) => setCounts({ staff: s.staff.length, tills: dv.devices.length })).catch(() => setCounts({ staff: 0, tills: 0 }));
+  }, [me]);
+  useEffect(() => {
+    if (!me || !can(me, 'reports.view')) return;
+    Promise.all([
+      can(me, 'staff.manage') ? api<{ staff: unknown[] }>('/staff') : Promise.resolve({ staff: [] }),
+      can(me, 'settings.manage') ? api<{ devices: unknown[] }>('/devices') : Promise.resolve({ devices: [] }),
+    ]).then(([s, dv]) => setCounts({ staff: s.staff.length, tills: dv.devices.length })).catch(() => setCounts({ staff: 0, tills: 0 }));
   }, [me]);
   if (!me) return null;
   const days = trialDaysLeft(me);
+  const firstNight = !setupDone || (counts && (counts.staff <= 1 || counts.tills === 0)) || (d && d.month.orders === 0);
+  const change = d && d.yesterday.sales ? Math.round(((d.today.sales - d.yesterday.sales) / d.yesterday.sales) * 100) : null;
+  const max7 = Math.max(1, ...(d?.last7.map((x) => x.sales) ?? [1]));
+  const payTotal = d?.payments.reduce((a, p) => a + p.total, 0) ?? 0;
+
   return (<>
-    <PageHero title={`${greeting()}, ${me.user.name.split(' ')[0]}`} sub={`${me.business.name} · ${me.branches[0]?.name ?? ''}`}>
+    <PageHero title={`${greeting()}, ${me.user.name.split(' ')[0]}`} sub={`${me.business.name} · ${me.branches[0]?.name ?? ''}${d ? ` · business day ${new Date(d.day + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}` : ''}`}>
+      {can(me, 'reports.view') && <Link to="/app/reports" className="btn-ghost-dark" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Reports</Link>}
       {can(me, 'sell') && <Link to="/app/pos" className="btn-orange" style={{ color: '#fff' }}><Icon name="plus" size={16} color="#fff" />New Order</Link>}
     </PageHero>
     {!setupDone && (
@@ -49,28 +76,86 @@ export function Dashboard() {
         <Link to="/setup" className="btn-orange" style={{ color: '#fff' }}>Continue setup</Link>
       </div>
     )}
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
-      <Card title="Your plan">
-        <p style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em' }}>{me.subscription.plan_name}</p>
-        <p style={muted}>{days !== null ? `Free trial · ${days} ${days === 1 ? 'day' : 'days'} left` : me.subscription.status}</p>
+    {days !== null && days <= 7 && <div className="glass rounded-2xl px-5 py-3 text-sm"><strong>{days} {days === 1 ? 'day' : 'days'}</strong> left of your free trial. <Link to="/app/billing" className="font-semibold text-orange-700">Choose a plan →</Link></div>}
+
+    {can(me, 'reports.view') && (<>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat i={0} label="Today's sales" value={d?.today.sales ?? 0} sub={change === null ? 'No sales yesterday to compare' : `Sales are ${change >= 0 ? 'up' : 'down'} ${Math.abs(change)}% on yesterday`} />
+        <Stat i={1} label="Total orders" value={d?.today.orders ?? 0} money={false} sub={d ? `${d.today.items} items sold · avg UGX ${n(d.today.average)}` : undefined} />
+        <Stat i={2} label="Total profit" value={d?.today.profit ?? 0} sub="today, on items with a cost" />
+        <Link to="/app/credit" className="block"><Stat i={3} label="Outstanding (owed to us)" value={d?.credit.owed ?? 0} sub={d ? `${d.credit.bills} credit ${d.credit.bills === 1 ? 'bill' : 'bills'}${d.open.bills ? ` · ${d.open.bills} open tables (${n(d.open.value)})` : ''}` : undefined} /></Link>
+      </div>
+      <div className="grid gap-3 lg:grid-cols-3">
+        <Card title="Sales overview · last 7 days">
+          {!d ? <div className="skeleton h-40" /> : (
+            <div className="flex h-44 items-end gap-2">{d.last7.map((x, i) => (
+              <div key={x.day} title={`${x.day}: UGX ${n(x.sales)} · ${x.orders} orders`} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
+                <span className="text-[11px] tabular-nums text-stone-500">{x.sales ? Math.round(x.sales / 1000) + 'k' : ''}</span>
+                <div className="bar w-full max-w-[38px] rounded-t-lg" style={{ ['--i' as string]: i, height: `${Math.max(x.sales ? 4 : 2, (x.sales / max7) * 120)}px`, background: i === d.last7.length - 1 ? 'linear-gradient(180deg,#ff8a3d,#e2470c)' : 'rgba(242,100,25,.35)' }} />
+                <span className="text-[11px] text-stone-400">{new Date(x.day + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short' })}</span>
+              </div>))}</div>
+          )}
+        </Card>
+        <Card title="Payment summary · today">
+          {!d ? <div className="skeleton h-40" /> : !d.payments.length ? <p style={muted}>No payments yet today.</p> : (
+            <div className="space-y-2.5">{d.payments.map((p) => (
+              <div key={p.method}>
+                <div className="flex justify-between text-sm"><span className="font-medium">{METHOD[p.method] ?? p.method} <span className="text-stone-400">· {p.count}</span></span><span className="font-semibold tabular-nums">{n(p.total)}</span></div>
+                <div className="mt-1 h-2 overflow-hidden rounded-full bg-stone-100"><div className="bar h-full rounded-full bg-orange-500" style={{ width: `${(p.total / Math.max(1, payTotal)) * 100}%` }} /></div>
+              </div>))}
+              <div className="flex justify-between border-t border-stone-900/10 pt-2 text-sm font-bold"><span>Total collected</span><span className="tabular-nums">{n(payTotal)}</span></div>
+            </div>
+          )}
+        </Card>
+        <Card title="Top selling products · 7 days">
+          {!d ? <div className="skeleton h-40" /> : !d.top.length ? <p style={muted}>No sales yet.</p> : (
+            <ol className="m-0 space-y-2 p-0">{d.top.map((p, i) => (
+              <li key={p.name} className="flex items-center gap-2.5 text-sm"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-orange-50 text-xs font-bold text-orange-700">{i + 1}</span><span className="min-w-0 flex-1 truncate font-medium">{p.name}</span><span className="tabular-nums text-stone-500">{p.sold} sold</span></li>
+            ))}</ol>
+          )}
+        </Card>
+      </div>
+      <div className="grid gap-3 lg:grid-cols-3">
+        <div className="lg:col-span-2"><Card title="Recent orders" right={<Link to="/app/sales" className="text-sm font-semibold text-orange-700">All sales →</Link>}>
+          {!d ? <div className="skeleton h-32" /> : !d.recent.length ? <p style={muted}>No orders yet.</p> : (
+            <table className="w-full text-sm"><tbody>{d.recent.map((o) => (
+              <tr key={o.id} className="border-t border-stone-900/5 first:border-0">
+                <td className="py-2 font-semibold">{o.table_label ? `Table ${o.table_label}` : o.receipt_no}<span className="block text-xs font-normal text-stone-500">{o.receipt_no} · {o.waiter}</span></td>
+                <td className="text-stone-500">{o.closed_at ? new Date(o.closed_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}</td>
+                <td>{o.status === 'void' ? <Pill tone="red">Cancelled</Pill> : o.status === 'walkout' ? <Pill tone="red">Walk-out</Pill> : o.status === 'credit' ? <Pill tone="orange">Credit</Pill> : <Pill tone="green">Completed</Pill>}</td>
+                <td className="text-stone-500">{o.methods.map((m) => METHOD[m] ?? m).join(' + ')}</td>
+                <td className="text-right font-semibold tabular-nums">{n(o.total)}</td>
+              </tr>))}</tbody></table>
+          )}
+        </Card></div>
+        <Card title="Low stock alerts" right={<Link to="/app/menu" className="text-sm font-semibold text-orange-700">Inventory →</Link>}>
+          {!d ? <div className="skeleton h-32" /> : !d.low.length ? <p style={muted}>Everything's well stocked.</p> : (
+            <ul className="m-0 space-y-2 p-0">{d.low.slice(0, 6).map((l) => (
+              <li key={l.id} className="flex items-center justify-between text-sm"><span className="font-medium">{l.name}</span><Pill tone={l.stock <= 0 ? 'red' : 'orange'}>{l.stock <= 0 ? 'Out of stock' : `${l.stock} left`}</Pill></li>
+            ))}</ul>
+          )}
+          {d && d.low.length > 6 && <Link to="/app/menu" className="mt-2 block text-sm font-semibold text-orange-700">and {d.low.length - 6} more →</Link>}
+        </Card>
+      </div>
+      <Card title="Business summary · this month">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {[['Total sales', d ? `UGX ${n(d.month.sales)}` : '–'], ['Total orders', d ? n(d.month.orders) : '–'], ['Items sold', d ? n(d.month.items) : '–'], ['Total profit', d ? `UGX ${n(d.month.profit)}` : '–']].map(([l, v]) => (
+            <div key={l}><p className="m-0 text-xs font-semibold uppercase tracking-wide text-stone-500">{l}</p><p className="m-0 mt-1 text-xl font-bold tabular-nums">{v}</p></div>
+          ))}
+        </div>
       </Card>
-      <Card title="Staff">
-        <p className="num" style={{ margin: 0, fontSize: 26, fontWeight: 700 }}>{counts ? counts.staff : '–'}</p>
-        <p style={muted}>people on the team, including you</p>
+    </>)}
+
+    {firstNight && (
+      <Card title="Get ready for your first night">
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+          <Step done title="Create your business" text={`Your account, the main branch and a 30-day trial are set up${days !== null ? ` (${days} days left)` : ''}.`} />
+          <Step done={(counts?.staff ?? 0) > 1} title="Add your staff" text="Each person gets a role and a PIN for the till." to="/app/staff" action="Add staff" />
+          <Step done={(counts?.tills ?? 0) > 0} title="Turn a phone, tablet or computer into a till" text="Do this on the device itself, from Admin." to="/app/admin" action="Set up a till" />
+          <Step done={setupDone} title="Set up tables, menu, receipt and payments" text="The setup wizard walks you through it." to="/setup" action="Open setup" />
+        </ul>
       </Card>
-      <Card title="Tills">
-        <p className="num" style={{ margin: 0, fontSize: 26, fontWeight: 700 }}>{counts ? counts.tills : '–'}</p>
-        <p style={muted}>devices registered to sell</p>
-      </Card>
-    </div>
-    <Card title="Get ready for your first night">
-      <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-        <Step done title="Create your business" text="Your account, the main branch and a 30-day trial are set up." />
-        <Step done={(counts?.staff ?? 0) > 1} title="Add your staff" text="Each person gets a role and a PIN for the till." to="/app/staff" action="Add staff" />
-        <Step done={(counts?.tills ?? 0) > 0} title="Turn a phone, tablet or computer into a till" text="Do this on the device itself, from Admin." to="/app/admin" action="Set up a till" />
-        <Step done={setupDone} title="Set up tables, menu, receipt and payments" text="The setup wizard walks you through it." to="/setup" action="Open setup" />
-      </ul>
-    </Card>
+    )}
   </>);
 }
 
@@ -81,69 +166,6 @@ export function MyDay() {
     <PageHero title={`${greeting()}, ${me.user.name.split(' ')[0]}`} sub={`${me.role} · ${me.branches.find((b) => b.id === me.branchId)?.name ?? me.branches[0]?.name ?? ''}`} />
     <Card title="My day">
       <p style={muted}>Your sales, tips and open tables for this shift will show here once selling is switched on.</p>
-    </Card>
-  </>);
-}
-
-interface StaffRow { id: string; name: string; phone: string | null; role: string; active: boolean; has_pin: boolean; locked: boolean }
-const ROLES = ['Manager', 'Cashier', 'Waiter', 'Kitchen', 'Stock keeper', 'Accountant'];
-
-export function StaffPage() {
-  const { me } = useMe();
-  const [rows, setRows] = useState<StaffRow[] | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [f, setF] = useState({ name: '', phone: '', role: 'Waiter', pin: '' });
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const load = useCallback(() => api<{ staff: StaffRow[] }>('/staff').then((r) => setRows(r.staff)).catch((e) => setErr(e.message)), []);
-  useEffect(() => { void load(); }, [load]);
-  if (!me) return null;
-
-  const add = async (e: FormEvent) => {
-    e.preventDefault(); setBusy(true); setErr(null);
-    try {
-      await api('/staff', { body: { name: f.name, phone: f.phone || undefined, role: f.role, pin: f.pin, branchIds: [me.branches[0]!.id] } });
-      setF({ name: '', phone: '', role: 'Waiter', pin: '' }); setAdding(false); await load();
-    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
-  };
-  const unlock = async (id: string) => { await api(`/staff/${id}/unlock`, { method: 'POST' }); await load(); };
-
-  return (<>
-    <PageHero title="Staff Management" sub="Who works here, their role, and their till PIN">
-      <button className="btn-orange" onClick={() => setAdding((a) => !a)}><Icon name="plus" size={16} color="#fff" />Add staff</button>
-    </PageHero>
-    {adding && (
-      <Card title="New staff member">
-        <form onSubmit={add} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, alignItems: 'end' }}>
-          <div><label className="lbl" htmlFor="s-name" style={{ marginTop: 0 }}>Name</label><input id="s-name" className="field" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></div>
-          <div><label className="lbl" htmlFor="s-phone" style={{ marginTop: 0 }}>Phone (optional)</label><input id="s-phone" className="field" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
-          <div><label className="lbl" htmlFor="s-role" style={{ marginTop: 0 }}>Role</label>
-            <select id="s-role" className="field" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{ROLES.map((r) => <option key={r}>{r}</option>)}</select></div>
-          <div><label className="lbl" htmlFor="s-pin" style={{ marginTop: 0 }}>Till PIN (4–6 digits)</label><input id="s-pin" className="field num" inputMode="numeric" maxLength={6} value={f.pin} onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, '') })} required /></div>
-          <button className="btn-ink" style={{ height: 50 }} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-        </form>
-        {err && <div className="err">{err}</div>}
-      </Card>
-    )}
-    <Card>
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
-          <thead><tr style={{ textAlign: 'left', color: '#6b6878', fontSize: 12, textTransform: 'uppercase', letterSpacing: '.05em' }}>
-            <th style={{ padding: '0 12px 10px 0', fontWeight: 600 }}>Name</th><th style={{ padding: '0 12px 10px', fontWeight: 600 }}>Role</th><th style={{ padding: '0 12px 10px', fontWeight: 600 }}>Till PIN</th><th style={{ padding: '0 0 10px 12px' }} />
-          </tr></thead>
-          <tbody>
-            {rows === null && <tr><td colSpan={4}><div className="skeleton" style={{ height: 40 }} /></td></tr>}
-            {rows?.map((r) => (
-              <tr key={r.id} style={{ borderTop: '1px solid rgba(22,20,31,.06)' }}>
-                <td style={{ padding: '12px 12px 12px 0', fontWeight: 600 }}>{r.name}{r.phone && <div style={{ fontSize: 12, fontWeight: 400, color: '#6b6878' }}>{r.phone}</div>}</td>
-                <td style={{ padding: 12 }}>{r.role}</td>
-                <td style={{ padding: 12 }}>{r.locked ? <Pill tone="red">Locked</Pill> : r.has_pin ? <Pill tone="green">Set</Pill> : <Pill>Password sign-in</Pill>}</td>
-                <td style={{ padding: '12px 0 12px 12px', textAlign: 'right' }}>{r.locked && <button onClick={() => unlock(r.id)} style={{ border: 'none', background: 'none', color: '#c2410c', fontWeight: 600, fontSize: 14 }}>Unlock</button>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
     </Card>
   </>);
 }

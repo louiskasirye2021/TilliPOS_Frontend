@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Bell, BellOff, CheckCircle2, Flame, HandPlatter, Undo2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { ago } from '../lib/dates';
 import { PageHero } from '../components/AppShell';
@@ -14,6 +15,23 @@ const COLS: { status: Status; title: string; action: string; next: Status; tone:
   { status: 'ready', title: 'Ready', action: 'Served', next: 'served', tone: 'green' },
 ];
 
+/** A short two-note chime when a new ticket arrives (Web Audio, no file needed). */
+function chime() {
+  try {
+    const A = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new A();
+    [880, 1320].forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f; o.type = 'sine';
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.18);
+      g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + i * 0.18 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.18 + 0.35);
+      o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + i * 0.18); o.stop(ctx.currentTime + i * 0.18 + 0.4);
+    });
+    setTimeout(() => void ctx.close(), 1200);
+  } catch { /* no sound on this device */ }
+}
+
 export function Kitchen() {
   const [station, setStation] = useState<Station>(() => (localStorage.getItem('tilli.station') as Station) || 'kitchen');
   const [data, setData] = useState<{ counts: Record<Station, number>; tickets: Ticket[] } | null>(null);
@@ -21,6 +39,9 @@ export function Kitchen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [, tick] = useState(0);
   const toast = useToast();
+  const [sound, setSound] = useState(() => { try { return localStorage.getItem('tilli.kitchenSound') !== 'off'; } catch { return true; } });
+  const seen = useRef<Set<string> | null>(null);
+  const toggleSound = () => setSound((v) => { try { localStorage.setItem('tilli.kitchenSound', v ? 'off' : 'on'); } catch { /* fine */ } if (!v) chime(); return !v; });
   const load = useCallback(() => api<{ counts: Record<Station, number>; tickets: Ticket[] }>(`/kitchen?station=${station}&finished=${finished ? 1 : 0}`).then(setData).catch(() => {}), [station, finished]);
   useEffect(() => { void load(); const t = setInterval(load, 8000); const c = setInterval(() => tick((x) => x + 1), 30_000); return () => { clearInterval(t); clearInterval(c); }; }, [load]);
 
@@ -31,6 +52,13 @@ export function Kitchen() {
   };
 
   const tickets = data?.tickets ?? [];
+  // Chime when a ticket we haven't seen arrives in New.
+  useEffect(() => {
+    const ids = new Set(tickets.filter((t) => t.status === 'new').map((t) => t.id));
+    if (seen.current && sound && [...ids].some((id) => !seen.current!.has(id))) chime();
+    seen.current = ids;
+  }, [tickets, sound]);
+  const recentlyServed = tickets.filter((t) => t.status === 'served').slice(-8);
   const open = tickets.filter((t) => t.status !== 'served');
   const dishes = open.reduce((a, t) => a + t.lines.reduce((b, l) => b + l.quantity, 0), 0);
   const avg = open.length ? Math.round(open.reduce((a, t) => a + (Date.now() - new Date(t.at).getTime()) / 60000, 0) / open.length) : 0;
@@ -38,6 +66,7 @@ export function Kitchen() {
 
   return (<>
     <PageHero title="Kitchen" sub={`${open.length} ${open.length === 1 ? 'ticket' : 'tickets'} · ${dishes} ${dishes === 1 ? 'item' : 'items'}${open.length ? ` · average wait ${avg} min` : ''}`}>
+      <button className="btn-ghost-dark inline-flex items-center gap-2" aria-pressed={sound} onClick={toggleSound}>{sound ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}{sound ? 'Sound on' : 'Sound off'}</button>
       <button className="btn-ghost-dark" aria-pressed={finished} onClick={() => setFinished((f) => !f)}>{finished ? 'Hide finished' : 'Show finished'}</button>
     </PageHero>
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -67,7 +96,14 @@ export function Kitchen() {
                           {l.note && <div style={{ fontSize: 13, fontWeight: 600, color: '#c2410c', marginLeft: 26 }}>{l.note}</div>}</li>
                       ))}
                     </ul>
-                    <button disabled={busy === t.id} onClick={() => void move(t, col.next)} className={col.status === 'new' ? 'btn-orange' : 'btn-ink'} style={{ width: '100%', height: 44, borderRadius: 12, fontSize: 14 }}>{col.action}</button>
+                    <div className="flex gap-2">
+                      {col.status === 'new' && <button type="button" disabled={busy === t.id} onClick={() => void move(t, 'preparing')} className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-orange-600 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-50"><Flame className="h-4 w-4" />Start cooking</button>}
+                      {col.status !== 'ready' && <button type="button" disabled={busy === t.id} onClick={() => void move(t, 'ready')} className={`flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-semibold disabled:opacity-50 ${col.status === 'preparing' ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border border-black/10 bg-white text-stone-800 hover:bg-stone-50'}`}><CheckCircle2 className="h-4 w-4" />All ready</button>}
+                      {col.status === 'ready' && (<>
+                        <button type="button" aria-label="Back to preparing" title="Back to preparing" disabled={busy === t.id} onClick={() => void move(t, 'preparing')} className="flex h-11 w-11 items-center justify-center rounded-xl border border-black/10 bg-white text-stone-500 hover:bg-stone-50"><Undo2 className="h-4 w-4" /></button>
+                        <button type="button" disabled={busy === t.id} onClick={() => void move(t, 'served')} className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-stone-900 text-sm font-semibold text-white hover:bg-black disabled:opacity-50"><HandPlatter className="h-4 w-4" />Served</button>
+                      </>)}
+                    </div>
                   </article>
                 );
               })}
@@ -77,6 +113,7 @@ export function Kitchen() {
         );
       })}
     </div>
+    {!finished && recentlyServed.length > 0 && <p className="text-center text-xs text-stone-500">Served in the last 20 minutes: {recentlyServed.map((t) => (t.table ? `Table ${t.table}` : t.receiptNo)).join(', ')}</p>}
     {finished && tickets.some((t) => t.status === 'served') && (
       <section className="glass" style={{ borderRadius: 20, padding: 16 }}>
         <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>Served</h3>

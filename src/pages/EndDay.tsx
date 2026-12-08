@@ -5,6 +5,10 @@ import { api } from '../lib/api';
 import { can, useMe } from '../lib/me';
 import { sync } from '../lib/till';
 import { Card, PageHero } from '../components/AppShell';
+import { Modal } from '../components/ui';
+import { Btn, Footer, Notice } from '../components/form';
+import { downloadPdf, downloadXlsx } from '../lib/exporters';
+import { AlertTriangle, FileSpreadsheet, FileText, ListChecks } from 'lucide-react';
 
 export interface DaySummary {
   day: { id: string; date: string; status: string; openedAt: string; closedAt: string | null; startingFloat: number; countedCash: number | null; openedBy: string | null; note: string | null };
@@ -16,7 +20,10 @@ export interface DaySummary {
   openBills: { receiptNo: string; table: string | null; total: number }[];
   tills: { name: string; lastSyncAt: string | null; pending: number }[];
   carried?: { receiptNo: string; table: string | null; total: number }[];
+  walkouts?: number; walkoutValue?: number;
 }
+interface DayExtras { products: { name: string; sold: number; sales: number }[]; cancellations: { kind: string; name?: string; quantity?: number; receipt_no: string; value: number; reason: string }[]; low: { name: string; stock: number; reorder_level: number | null; unit: string }[] }
+const METHOD: Record<string, string> = { cash: 'Cash', mtn: 'MTN MoMo', airtel: 'Airtel Money', card: 'Card', bank: 'Bank', credit: 'Credit' };
 const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : 'never');
 const Row = ({ label, value, strong }: { label: string; value: string; strong?: boolean }) => (
   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderTop: strong ? '1px solid rgba(22,20,31,.1)' : undefined, fontSize: strong ? 16 : 14, fontWeight: strong ? 700 : 500 }}><span>{label}</span><span className="num">{value}</span></div>
@@ -33,13 +40,47 @@ export function EndDay() {
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<DaySummary | null>(null);
   const [busy, setBusy] = useState(false);
+  const [x, setX] = useState<DayExtras | null>(null);
+  const [forceAsk, setForceAsk] = useState(false);
   const load = useCallback(() => api<{ current: DaySummary | null }>('/days/current').then((r) => setS(r.current)).catch((e) => setErr(e.message)), []);
   useEffect(() => { void sync().finally(load); const t = setInterval(load, 15_000); return () => clearInterval(t); }, [load]);
+  const date = s?.day.date;
+  useEffect(() => {
+    if (!date || !me || !can(me, 'reports.view')) return;
+    Promise.all([api<{ products: DayExtras['products']; cancellations: DayExtras['cancellations'] }>(`/reports?from=${date}&to=${date}`), api<{ low: DayExtras['low'] }>('/dashboard')])
+      .then(([r, d]) => setX({ products: r.products, cancellations: r.cancellations, low: d.low })).catch(() => {});
+  }, [date, me]);
   if (!me) return null;
+  const report = (d: DaySummary, kind: 'pdf' | 'xlsx') => {
+    const when = new Date(d.day.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const money = [['Starting float', d.day.startingFloat], ...Object.entries(d.byMethod).map(([m, v]) => [`${METHOD[m] ?? m} sales`, v]), ['Expected cash in the drawer', d.expectedCash], ['Cash counted', d.day.countedCash ?? ''], ['Difference', d.difference ?? '']] as (string | number)[][];
+    const staff = d.byStaff.map((p) => [p.name, p.cash, p.momo, p.other]);
+    const best = (x?.products ?? []).slice(0, 15).map((p) => [p.name, p.sold, p.sales]);
+    const cx = (x?.cancellations ?? []).map((c) => [c.receipt_no, c.kind === 'bill' ? 'Whole bill' : `${c.quantity} × ${c.name}`, c.value, c.reason]);
+    const name = `End_of_Day_${d.day.date}`;
+    if (kind === 'xlsx') return downloadXlsx(`${name}.xlsx`, [
+      { name: 'Summary', head: ['Item', 'UGX'], rows: [['Business day', when], ['Bills', d.orders.closed], ['Sales', d.sales], ['Discounts', d.discounts], ...money] },
+      { name: 'Staff', head: ['Staff', 'Cash', 'MoMo', 'Other'], rows: staff },
+      { name: 'Best sellers', head: ['Item', 'Sold', 'Sales'], rows: best },
+      { name: 'Cancelled', head: ['Receipt', 'What', 'Value', 'Reason'], rows: cx },
+    ]);
+    return downloadPdf(`${name}.pdf`, {
+      business: me.business.name, title: 'End of day sales report', subtitle: when,
+      figures: [['Sales', `UGX ${d.sales.toLocaleString('en-US')}`], ['Bills', String(d.orders.closed)], ['Expected cash', `UGX ${d.expectedCash.toLocaleString('en-US')}`], ['Difference', d.difference == null ? 'Not counted' : `UGX ${d.difference.toLocaleString('en-US')}`]],
+      sections: [
+        { heading: 'Money', head: ['Item', 'UGX'], rows: money, numeric: [1] },
+        { heading: 'Who collected what', head: ['Staff', 'Cash', 'MoMo', 'Other'], rows: staff, numeric: [1, 2, 3] },
+        ...(best.length ? [{ heading: 'Best sellers', head: ['Item', 'Sold', 'Sales'], rows: best, numeric: [1, 2] }] : []),
+        ...(cx.length ? [{ heading: 'Cancelled & voided', head: ['Receipt', 'What', 'Value', 'Reason'], rows: cx, numeric: [2] }] : []),
+      ],
+      footer: `Generated by ${me.user.name} · ${new Date().toLocaleString('en-GB')}`,
+    });
+  };
 
   if (done) return (<>
     <PageHero title="Day ended" sub={`${new Date(done.day.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`} />
-    <Card title="Summary">
+    <Notice tone={done.difference === 0 ? 'green' : 'amber'}>{done.difference === 0 ? 'The till balances exactly.' : `The till is ${done.difference! < 0 ? 'short' : 'over'} by ${formatMoney(Math.abs(done.difference!))}. The note is saved with the report.`}</Notice>
+    <Card title="Summary" right={<div className="flex gap-2"><Btn size="sm" onClick={() => void report(done, 'pdf')}><FileText />Download PDF</Btn><Btn size="sm" variant="primary" onClick={() => void report(done, 'xlsx')}><FileSpreadsheet />Download Excel</Btn></div>}>
       <Row label="Sales" value={formatMoney(done.sales)} /><Row label="Expected cash" value={formatMoney(done.expectedCash)} /><Row label="Counted" value={formatMoney(done.day.countedCash ?? 0)} />
       <Row strong label={done.difference! < 0 ? 'Short' : done.difference! > 0 ? 'Over' : 'Balanced'} value={formatMoney(done.difference!)} />
       {done.carried && done.carried.length > 0 && <p style={{ margin: '10px 0 0', fontSize: 14, color: '#6b6878' }}>{done.carried.length} open {done.carried.length === 1 ? 'bill moves' : 'bills move'} to the next day.</p>}
@@ -60,7 +101,10 @@ export function EndDay() {
   };
 
   return (<>
-    <PageHero title="End of Day" sub={`Business day ${new Date(s.day.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} · opened ${time(s.day.openedAt)}${s.day.openedBy ? ` by ${s.day.openedBy.split(' ')[0]}` : ''}`} />
+    <PageHero title="End of Day" sub={`Business day ${new Date(s.day.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} · opened ${time(s.day.openedAt)}${s.day.openedBy ? ` by ${s.day.openedBy.split(' ')[0]}` : ''}`}>
+      <Btn className="border-white/20 bg-white/10 text-white hover:bg-white/20" onClick={() => void report(s, 'pdf')}><FileText />PDF</Btn>
+      <Btn className="border-white/20 bg-white/10 text-white hover:bg-white/20" onClick={() => void report(s, 'xlsx')}><FileSpreadsheet />Excel</Btn>
+    </PageHero>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12 }}>
       <section className="glass" style={{ borderRadius: 20, padding: 20 }}>
         <Step n={1} title="Every till synced" />
@@ -95,7 +139,9 @@ export function EndDay() {
         {((s.creditRepaid?.mtn ?? 0) + (s.creditRepaid?.airtel ?? 0)) > 0 && <Row label="Credit paid back by MoMo" value={((s.creditRepaid!.mtn ?? 0) + (s.creditRepaid!.airtel ?? 0)).toLocaleString('en-US')} />}
         {(s.refundTotal ?? 0) > (s.refunds?.cash ?? 0) && <Row label="Refunds not in cash" value={((s.refundTotal ?? 0) - (s.refunds?.cash ?? 0)).toLocaleString('en-US')} />}
         {s.openBills.length > 0 && <div style={{ marginTop: 10, padding: 12, borderRadius: 14, background: '#fff7ed', fontSize: 14 }}>
-          <strong>{s.openBills.length} {s.openBills.length === 1 ? 'table' : 'tables'} still open</strong> ({s.openBills.map((b) => b.table ?? b.receiptNo).join(', ')}) · <span className="num">{formatMoney(s.orders.openValue)}</span>. They move to the next day if you end now.</div>}
+          <strong>{s.openBills.length} {s.openBills.length === 1 ? 'table' : 'tables'} still open</strong> ({s.openBills.map((b) => b.table ?? b.receiptNo).join(', ')}) · <span className="num">{formatMoney(s.orders.openValue)}</span>. They move to the next day if you end now.
+          <div className="mt-2"><Link to="/app/waiting" className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-orange-600 px-3 text-xs font-medium text-white hover:bg-orange-700"><ListChecks className="h-4 w-4" />Go to the Waiting List</Link></div>
+          <p className="mt-1.5 text-xs text-stone-600">Take payment, record a walk-out or cancel them there.</p></div>}
       </section>
       <section className="glass" style={{ borderRadius: 20, padding: 20 }}>
         <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 650 }}>Who collected what</h3>
@@ -106,16 +152,48 @@ export function EndDay() {
         </div>
         <Row strong label={`Sales · ${s.orders.closed} bills`} value={formatMoney(s.sales)} />
       </section>
+      <section className="glass" style={{ borderRadius: 20, padding: 20 }}>
+        <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 650 }}>Walk-outs, cancellations & refunds</h3>
+        <Row label="Cancelled bills" value={String(s.orders.voided)} />
+        <Row label={`Walk-outs${s.walkouts ? ` · ${s.walkouts}` : ''}`} value={formatMoney(s.walkoutValue ?? 0)} />
+        <Row label="Refunds" value={formatMoney(s.refundTotal ?? 0)} />
+        {x && x.cancellations.length > 0 && (
+          <ul className="mt-2 space-y-1 text-[13px] text-stone-600">{x.cancellations.slice(0, 5).map((c, i) => <li key={i}>{c.receipt_no} · {c.kind === 'bill' ? 'whole bill' : `${c.quantity} × ${c.name}`} · {c.value.toLocaleString('en-US')} · <em>{c.reason}</em></li>)}</ul>
+        )}
+      </section>
+      {x && (
+        <section className="glass" style={{ borderRadius: 20, padding: 20 }}>
+          <h3 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 650 }}>Best sellers today</h3>
+          {!x.products.length ? <p className="m-0 text-sm text-stone-500">No sales yet.</p> : (
+            <ol className="m-0 space-y-1.5 p-0 text-sm">{x.products.slice(0, 5).map((p, i) => <li key={p.name} className="flex justify-between"><span><span className="mr-2 inline-grid h-5 w-5 place-items-center rounded-md bg-orange-50 text-[11px] font-bold text-orange-700">{i + 1}</span>{p.name}</span><span className="tabular-nums text-stone-600">{p.sold} sold · {p.sales.toLocaleString('en-US')}</span></li>)}</ol>
+          )}
+          {x.low.length > 0 && (<>
+            <h4 className="mb-1.5 mt-4 flex items-center gap-1.5 text-sm font-semibold text-amber-800"><AlertTriangle className="h-4 w-4" />Worth a look before tomorrow</h4>
+            <p className="m-0 text-[13px] text-stone-600">{x.low.filter((l) => l.stock <= 0).length > 0 && <><strong>Out of stock:</strong> {x.low.filter((l) => l.stock <= 0).map((l) => l.name).join(', ')}. </>}
+              {x.low.filter((l) => l.stock > 0).length > 0 && <><strong>Running low:</strong> {x.low.filter((l) => l.stock > 0).map((l) => `${l.name} (${l.stock})`).join(', ')}.</>}</p>
+            <Link to="/app/menu" className="mt-1.5 inline-block text-[13px] font-semibold text-orange-700">See the stock →</Link>
+          </>)}
+        </section>
+      )}
     </div>
     {err && <div className="err">{err}</div>}
     <div className="glass-strong flex flex-col sm:flex-row" style={{ borderRadius: 20, padding: 16, gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
       <p style={{ margin: 0, fontSize: 14, color: '#55526a' }}>Ending the day saves the report and starts the next day with a fresh float.</p>
       <div style={{ display: 'flex', gap: 8 }}>
-        {waiting.length > 0 && can(me, 'approve') && <button onClick={() => { if (confirm('End the day without the sales still on the offline till? They will be refused when it reconnects.')) void close(true); }} disabled={!counted || busy} style={{ height: 50, padding: '0 16px', borderRadius: 14, border: '1px solid rgba(185,28,28,.3)', background: '#fff', color: '#b91c1c', fontWeight: 600 }}>End anyway</button>}
-        <button className="btn-ink" style={{ width: 'auto', padding: '0 24px' }} disabled={!counted || waiting.length > 0 || busy || !can(me, 'day.end')} onClick={() => void close()}>
+        {waiting.length > 0 && can(me, 'approve') && <Btn size="xl" className="border-red-200 text-red-700 hover:bg-red-50" onClick={() => setForceAsk(true)} disabled={!counted || busy}>End anyway</Btn>}
+        <Btn size="xl" variant="primary" disabled={!counted || waiting.length > 0 || busy || !can(me, 'day.end')} onClick={() => void close()}>
           {waiting.length ? `End the day · waiting for ${waiting.map((w) => w.name).join(', ')}` : busy ? 'Ending…' : 'End the day'}
-        </button>
+        </Btn>
       </div>
     </div>
+    {!counted && <p className="-mt-1 text-right text-xs text-stone-500">Count the till first: enter the cash counted in step 2.</p>}
+    {forceAsk && (
+      <Modal title="End the day without that till?" tone="red" icon={<AlertTriangle />} sub={waiting.map((w) => `${w.name}: ${w.pending} waiting`).join(' · ')} onClose={() => setForceAsk(false)}>
+        {(closeIt) => (<>
+          <Notice tone="red">Sales still on the offline till are refused when it reconnects. Only do this if that device is lost or broken.</Notice>
+          <Footer><Btn onClick={closeIt}>Wait for it</Btn><Btn variant="danger" onClick={() => { closeIt(); void close(true); }}>End the day anyway</Btn></Footer>
+        </>)}
+      </Modal>
+    )}
   </>);
 }
