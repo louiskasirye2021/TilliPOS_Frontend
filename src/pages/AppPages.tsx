@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { formatMoney } from '../shared';
-import { api, store, type DeviceInfo } from '../lib/api';
+import { api } from '../lib/api';
 import { findNav } from '../lib/nav';
 import { can, trialDaysLeft, useMe } from '../lib/me';
 import { Card, PageHero } from '../components/AppShell';
@@ -170,74 +170,6 @@ export function MyDay() {
   </>);
 }
 
-interface DeviceRow { id: string; name: string; number: number; branch_name: string; blocked_at: string | null; last_seen_at: string | null }
-
-export function Admin() {
-  const { me, signOut } = useMe();
-  const nav = useNavigate();
-  const [devices, setDevices] = useState<DeviceRow[] | null>(null);
-  const [name, setName] = useState('');
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const thisDevice = store.device;
-  const load = useCallback(() => api<{ devices: DeviceRow[] }>('/devices').then((r) => setDevices(r.devices)).catch((e) => setErr(e.message)), []);
-  useEffect(() => { void load(); }, [load]);
-  if (!me) return null;
-
-  const makeTill = async (e: FormEvent) => {
-    e.preventDefault(); setBusy(true); setErr(null);
-    try {
-      const d = await api<DeviceInfo>('/devices', { body: { branchId: me.branches[0]!.id, name: name || 'Till' } });
-      store.saveDevice(d);
-      // A till is a shared device: sign the owner out so staff use their PINs.
-      nav('/till', { replace: true });
-      await signOut();
-    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
-  };
-  const block = async (id: string) => {
-    if (!confirm('Block this till? It will stop working straight away.')) return;
-    await api(`/devices/${id}/block`, { method: 'POST' });
-    if (thisDevice?.id === id) store.forgetDevice();
-    await load();
-  };
-
-  return (<>
-    <PageHero title="Admin" sub="Branches, tills and business settings" />
-    <Card title="Tills" right={<span style={muted}>{me.subscription.plan_name} plan</span>}>
-      {thisDevice ? (
-        <p style={{ ...muted, marginBottom: 14 }}>This device is <strong style={{ color: '#16141f' }}>{thisDevice.name}</strong>. <Link to="/till" style={{ fontWeight: 600 }}>Open the PIN screen</Link></p>
-      ) : (
-        <form onSubmit={makeTill} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'end', marginBottom: 16 }}>
-          <div style={{ flex: '1 1 220px' }}><label className="lbl" htmlFor="t-name" style={{ marginTop: 0 }}>Name for this device</label><input id="t-name" className="field" placeholder="e.g. Till 1 · Bar" value={name} onChange={(e) => setName(e.target.value)} /></div>
-          <button className="btn-ink" style={{ width: 'auto', padding: '0 20px', height: 50 }} disabled={busy}>{busy ? 'Setting up…' : 'Use this device as a till'}</button>
-        </form>
-      )}
-      {err && <div className="err" style={{ marginBottom: 12 }}>{err}</div>}
-      <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-        {devices?.length === 0 && <li style={muted}>No tills yet.</li>}
-        {devices?.map((d) => (
-          <li key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderTop: '1px solid rgba(22,20,31,.06)' }}>
-            <Icon name="pos" size={18} color="#6b6878" />
-            <div style={{ flex: 1, minWidth: 0 }}><p style={{ margin: 0, fontWeight: 600, fontSize: 15 }}>{d.name} {thisDevice?.id === d.id && <Pill tone="orange">This device</Pill>}</p>
-              <p style={{ ...muted, fontSize: 13 }}>{d.branch_name} · {d.last_seen_at ? `last used ${new Date(d.last_seen_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'not used yet'}</p></div>
-            {d.blocked_at ? <Pill tone="red">Blocked</Pill> : <button onClick={() => block(d.id)} style={{ border: 'none', background: 'none', color: '#b91c1c', fontWeight: 600, fontSize: 14 }}>Block</button>}
-          </li>
-        ))}
-      </ul>
-    </Card>
-    <TablesCard />
-    <Card title="Branches">
-      <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-        {me.branches.map((b) => (
-          <li key={b.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderTop: '1px solid rgba(22,20,31,.06)' }}>
-            <span style={{ fontWeight: 600 }}>{b.name}</span><span style={muted}>Receipts {b.receipt_prefix}-… · day ends {String(b.day_cutoff_hour).padStart(2, '0')}:00</span>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  </>);
-}
-
 export function Billing() {
   const { me } = useMe();
   if (!me) return null;
@@ -270,34 +202,3 @@ export function NotAllowed() {
   return <Card><p style={muted}>Your role can't open this page. Ask a manager.</p></Card>;
 }
 
-interface TableRow { id: string; name: string; area: string | null; colour: string | null; seats: number | null }
-function TablesCard() {
-  const [rows, setRows] = useState<TableRow[] | null>(null);
-  const [f, setF] = useState({ from: '1', to: '10', colour: '', area: '' });
-  const [err, setErr] = useState<string | null>(null);
-  const load = useCallback(() => api<{ tables: TableRow[] }>('/tables').then((r) => setRows(r.tables)).catch((e) => setErr(e.message)), []);
-  useEffect(() => { void load(); }, [load]);
-  const add = async (e: FormEvent) => {
-    e.preventDefault(); setErr(null);
-    const a = Number(f.from), b = Number(f.to);
-    if (!(a > 0 && b >= a && b - a < 200)) { setErr('Use a range like 1 to 10'); return; }
-    try {
-      await api('/tables', { body: { tables: Array.from({ length: b - a + 1 }, (_, i) => ({ name: String(a + i), colour: f.colour.trim() || null, area: f.area.trim() || null })) } });
-      await load();
-    } catch (e) { setErr((e as Error).message); }
-  };
-  const label = (t: TableRow) => [t.name, t.colour].filter(Boolean).join(' ');
-  return (
-    <Card title="Tables" right={<span style={muted}>{rows?.length ?? 0} tables</span>}>
-      <form onSubmit={add} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'end' }}>
-        <div style={{ width: 90 }}><label className="lbl" htmlFor="t-from" style={{ marginTop: 0 }}>From</label><input id="t-from" className="field num" inputMode="numeric" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value.replace(/\D/g, '') })} /></div>
-        <div style={{ width: 90 }}><label className="lbl" htmlFor="t-to" style={{ marginTop: 0 }}>To</label><input id="t-to" className="field num" inputMode="numeric" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value.replace(/\D/g, '') })} /></div>
-        <div style={{ flex: '1 1 140px' }}><label className="lbl" htmlFor="t-col" style={{ marginTop: 0 }}>Colour (optional)</label><input id="t-col" className="field" placeholder="Yellow" value={f.colour} onChange={(e) => setF({ ...f, colour: e.target.value })} /></div>
-        <div style={{ flex: '1 1 140px' }}><label className="lbl" htmlFor="t-area" style={{ marginTop: 0 }}>Area (optional)</label><input id="t-area" className="field" placeholder="Terrace" value={f.area} onChange={(e) => setF({ ...f, area: e.target.value })} /></div>
-        <button className="btn-ink" style={{ width: 'auto', padding: '0 20px', height: 50 }}>Add tables</button>
-      </form>
-      {err && <div className="err">{err}</div>}
-      {rows && rows.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 14 }}>{rows.map((t) => <Pill key={t.id}>{t.area ? `${t.area} · ` : ''}{label(t)}</Pill>)}</div>}
-    </Card>
-  );
-}
